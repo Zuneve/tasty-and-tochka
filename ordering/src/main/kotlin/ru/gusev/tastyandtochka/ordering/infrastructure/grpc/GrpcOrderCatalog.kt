@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 @Configuration
 class CatalogChannelConfiguration {
-    @Bean(destroyMethod = "shutdownNow")
+    @Bean(destroyMethod = "shutdown")
     fun catalogChannel(@Value("\${catalog.grpc.host}") host: String, @Value("\${catalog.grpc.port}") port: Int): ManagedChannel =
         ManagedChannelBuilder.forAddress(host, port).usePlaintext().disableRetry().build()
 }

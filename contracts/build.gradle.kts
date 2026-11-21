@@ -8,7 +8,7 @@ plugins {
 
 kotlin { jvmToolchain(21) }
 
-val grpcVersion = "1.77.0"
+val grpcVersion = libs.versions.grpc.get()
 val grpcKotlinVersion = "1.4.3"
 val protobufVersion = "4.33.1"
 

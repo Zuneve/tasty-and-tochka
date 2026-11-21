@@ -2,7 +2,10 @@ package ru.gusev.tastyandtochka
 
 import io.grpc.Server
 import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.context.annotation.Bean
+import org.springframework.http.client.ReactorResourceFactory
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.postgresql.PostgreSQLContainer
 import ru.gusev.tastyandtochka.catalog.CatalogApplication
@@ -27,14 +30,25 @@ fun databaseArguments(postgres: PostgreSQLContainer): Array<String> {
 }
 
 fun startCatalog(postgres: PostgreSQLContainer): ConfigurableApplicationContext =
-    SpringApplicationBuilder(CatalogApplication::class.java).registerShutdownHook(false).run(
+    SpringApplicationBuilder(CatalogApplication::class.java, IsolatedNetty::class.java).registerShutdownHook(false).run(
         *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=0",
     )
 
-fun startOrdering(postgres: PostgreSQLContainer, grpcPort: Int, vararg options: String): ConfigurableApplicationContext =
-    SpringApplicationBuilder(OrderingApplication::class.java).registerShutdownHook(false).run(
-        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=$grpcPort", "--app.kafka.enabled=false", *options,
+fun startOrdering(
+    postgres: PostgreSQLContainer,
+    grpcPort: Int,
+    vararg options: String,
+    kafkaEnabled: Boolean = false,
+): ConfigurableApplicationContext =
+    SpringApplicationBuilder(OrderingApplication::class.java, IsolatedNetty::class.java).registerShutdownHook(false).run(
+        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=$grpcPort", "--app.kafka.enabled=$kafkaEnabled", *options,
     )
+
+@TestConfiguration(proxyBeanMethods = false)
+class IsolatedNetty {
+    @Bean
+    fun reactorResources() = ReactorResourceFactory().apply { setUseGlobalResources(false) }
+}
 
 class TestBackend(postgres: PostgreSQLContainer, catalogPostgres: PostgreSQLContainer = postgres) : AutoCloseable {
     private val catalog = startCatalog(catalogPostgres)

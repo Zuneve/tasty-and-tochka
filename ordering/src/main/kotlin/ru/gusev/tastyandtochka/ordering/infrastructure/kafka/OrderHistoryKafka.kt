@@ -1,15 +1,18 @@
 package ru.gusev.tastyandtochka.ordering.infrastructure.kafka
 
-import kotlinx.coroutines.CancellationException
+import jakarta.annotation.PreDestroy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -45,15 +48,14 @@ class OrderHistoryKafka(
         relay = CoroutineScope(Dispatchers.IO).launch {
             while (running) {
                 try {
-                    for (event in store.pending().awaitSingle()) {
+                    for (event in withTimeout(3000) { store.pending().awaitSingle() }) {
                         if (!running) break
                         kafka.send(topic, event.orderId.toString(), event.payload).await()
-                        store.sent(event.sequence).awaitSingleOrNull()
+                        withTimeout(3000) { store.sent(event.sequence).awaitSingleOrNull() }
                     }
                     delay(250)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
                 } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
                     logger.warn("Outbox delivery failed; will retry", failure)
                     delay(1000)
                 }
@@ -70,10 +72,15 @@ class OrderHistoryKafka(
         running = false
     }
 
+    @PreDestroy
+    fun cancelRelay() {
+        relay?.cancel()
+    }
+
     @KafkaListener(topics = ["\${app.kafka.topic}"])
     fun project(payload: String) {
         // The listener has its own thread; acknowledge only after the DB write commits.
-        runBlocking { store.record(payload).awaitSingleOrNull() }
+        runBlocking { withTimeout(3000) { store.record(payload).awaitSingleOrNull() } }
     }
 
     @Bean

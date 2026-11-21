@@ -9,4 +9,8 @@
 .env.*
 **/build
 **/src/test
+README.md
+docs
+docker
+compose.yaml
 *.log

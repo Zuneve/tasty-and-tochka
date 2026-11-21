@@ -15,6 +15,8 @@ allprojects {
 	}
 }
 
+val grpcVersion = libs.versions.grpc.get()
+
 configure(listOf(project(":catalog"), project(":ordering"))) {
 	apply(plugin = "org.jetbrains.kotlin.jvm")
 	apply(plugin = "org.jetbrains.kotlin.plugin.spring")
@@ -24,9 +26,10 @@ configure(listOf(project(":catalog"), project(":ordering"))) {
 	dependencies {
 		"implementation"(project(":http-common"))
 		"implementation"(project(":contracts"))
-		"implementation"("io.grpc:grpc-netty-shaded:1.77.0")
+		"implementation"("io.grpc:grpc-netty-shaded:$grpcVersion")
 		"implementation"("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
 		"implementation"("org.springframework.boot:spring-boot-starter-data-r2dbc")
+		"implementation"("org.springframework.boot:spring-boot-starter-actuator")
 		"implementation"("org.springframework.boot:spring-boot-starter-liquibase")
 		"implementation"("org.springframework.boot:spring-boot-starter-validation")
 		"implementation"("org.springframework.boot:spring-boot-starter-webflux")

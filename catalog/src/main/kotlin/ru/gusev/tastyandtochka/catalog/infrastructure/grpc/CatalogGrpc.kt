@@ -1,9 +1,11 @@
 package ru.gusev.tastyandtochka.catalog.infrastructure.grpc
 
+import io.grpc.Server
 import io.grpc.ServerBuilder
 import io.grpc.Status
 import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.context.SmartLifecycle
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import ru.gusev.tastyandtochka.catalog.application.CatalogService
@@ -12,12 +14,29 @@ import ru.gusev.tastyandtochka.contracts.catalog.v1.GetProductsRequest
 import ru.gusev.tastyandtochka.contracts.catalog.v1.GetProductsResponse
 import ru.gusev.tastyandtochka.contracts.catalog.v1.ProductSnapshot
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 @Configuration
 class CatalogGrpc {
-    @Bean(initMethod = "start", destroyMethod = "shutdownNow")
+    @Bean(destroyMethod = "shutdownNow")
     fun catalogGrpcServer(catalog: CatalogService, @Value("\${catalog.grpc.port}") port: Int) =
         ServerBuilder.forPort(port).addService(CatalogRpc(catalog)).build()
+
+    @Bean
+    fun catalogGrpcLifecycle(server: Server): SmartLifecycle = object : SmartLifecycle {
+        private var started = false
+
+        override fun isRunning() = started && !server.isShutdown
+
+        override fun start() {
+            server.start()
+            started = true
+        }
+
+        override fun stop() {
+            if (!server.shutdown().awaitTermination(5, TimeUnit.SECONDS)) server.shutdownNow()
+        }
+    }
 }
 
 private class CatalogRpc(private val catalog: CatalogService) : CatalogGrpcKt.CatalogCoroutineImplBase() {
