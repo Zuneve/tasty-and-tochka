@@ -9,8 +9,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -38,7 +36,7 @@ class OrderApiTest {
         private const val MISSING_ID = "00000000-0000-0000-0000-000000000000"
     }
 
-    private lateinit var context: ConfigurableApplicationContext
+    private lateinit var context: TestBackend
     private val client = HttpClient.newHttpClient()
     private val json = JsonMapper()
 
@@ -241,11 +239,7 @@ class OrderApiTest {
         assertEquals("INVALID_REQUEST", body(get("/api/v1/orders/not-a-uuid"), 400)["code"].asString())
     }
 
-    private fun startApplication(): ConfigurableApplicationContext =
-        SpringApplicationBuilder(TastyAndTochkaApplication::class.java).run(
-            *databaseArguments(postgres),
-            "--server.port=0",
-        )
+    private fun startApplication() = TestBackend(postgres)
 
     private fun defaultRequest() =
         """{"items":[{"productId":"$FRIES_ID","quantity":1},{"productId":"$BURGER_ID","quantity":2}]}"""
@@ -259,8 +253,7 @@ class OrderApiTest {
 
     private fun get(path: String): HttpResponse<String> = send(HttpRequest.newBuilder(uri(path)).GET().build())
 
-    private fun uri(path: String): URI =
-        URI.create("http://localhost:${context.environment.getRequiredProperty("local.server.port")}$path")
+    private fun uri(path: String): URI = context.uri(path)
 
     private fun send(request: HttpRequest): HttpResponse<String> = client.send(request, HttpResponse.BodyHandlers.ofString())
 

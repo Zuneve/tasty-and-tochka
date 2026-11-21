@@ -14,15 +14,12 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.slf4j.LoggerFactory
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -36,7 +33,7 @@ class ApiErrorHandlingTest {
         val postgres = PostgreSQLContainer("postgres:17")
     }
 
-    private lateinit var context: ConfigurableApplicationContext
+    private lateinit var context: TestBackend
     private val client = HttpClient.newHttpClient()
     private val json = JsonMapper()
     private val jdbc: JdbcTemplate
@@ -44,10 +41,7 @@ class ApiErrorHandlingTest {
 
     @BeforeAll
     fun start() {
-        context = SpringApplicationBuilder(TastyAndTochkaApplication::class.java).run(
-            *databaseArguments(postgres),
-            "--server.port=0",
-        )
+        context = TestBackend(postgres)
     }
 
     @AfterAll
@@ -205,8 +199,7 @@ class ApiErrorHandlingTest {
         contentType: String = "application/json",
         accept: String = "application/json",
     ): HttpResponse<String> {
-        val port = context.environment.getRequiredProperty("local.server.port")
-        val request = HttpRequest.newBuilder(URI.create("http://localhost:$port$path"))
+        val request = HttpRequest.newBuilder(context.uri(path))
             .header("Content-Type", contentType)
             .header("Accept", accept)
             .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())

@@ -1,8 +1,11 @@
 plugins {
     kotlin("jvm")
     kotlin("plugin.spring")
-    id("org.springframework.boot")
     id("io.spring.dependency-management")
+}
+
+dependencyManagement {
+    imports { mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES) }
 }
 
 java {
@@ -29,8 +32,9 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    implementation(project(":catalog"))
-    implementation(project(":ordering"))
+    testImplementation(project(":catalog"))
+    testImplementation(project(":ordering"))
+    testImplementation(project(":contracts"))
 }
 
 kotlin {
@@ -41,8 +45,4 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-}
-
-tasks.bootJar {
-    archiveFileName.set("app.jar")
 }

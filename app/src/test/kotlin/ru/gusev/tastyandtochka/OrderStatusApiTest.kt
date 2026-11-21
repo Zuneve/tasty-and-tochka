@@ -8,8 +8,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -35,7 +33,7 @@ class OrderStatusApiTest {
         val postgres = PostgreSQLContainer("postgres:17")
     }
 
-    private lateinit var context: ConfigurableApplicationContext
+    private lateinit var context: TestBackend
     private val client = HttpClient.newHttpClient()
     private val json = JsonMapper()
 
@@ -243,11 +241,7 @@ class OrderStatusApiTest {
         throw AssertionError("Both status requests must reach the conditional UPDATE before the lock is released")
     }
 
-    private fun startApplication(): ConfigurableApplicationContext =
-        SpringApplicationBuilder(TastyAndTochkaApplication::class.java).run(
-            *databaseArguments(postgres),
-            "--server.port=0",
-        )
+    private fun startApplication() = TestBackend(postgres)
 
     private fun createOrder(): JsonNode = body(
         client.send(
@@ -283,8 +277,7 @@ class OrderStatusApiTest {
         HttpResponse.BodyHandlers.ofString(),
     )
 
-    private fun uri(path: String): URI =
-        URI.create("http://localhost:${context.environment.getRequiredProperty("local.server.port")}$path")
+    private fun uri(path: String): URI = context.uri(path)
 
     private fun body(response: HttpResponse<String>, expectedStatus: Int): JsonNode {
         assertEquals(expectedStatus, response.statusCode(), response.body())

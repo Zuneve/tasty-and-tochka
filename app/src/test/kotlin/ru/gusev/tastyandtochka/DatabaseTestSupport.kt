@@ -1,7 +1,13 @@
 package ru.gusev.tastyandtochka
 
+import io.grpc.Server
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.postgresql.PostgreSQLContainer
+import ru.gusev.tastyandtochka.catalog.CatalogApplication
+import ru.gusev.tastyandtochka.ordering.OrderingApplication
+import java.net.URI
 import javax.sql.DataSource
 
 // JDBC is used only by tests to inspect data and hold independent row locks.
@@ -18,4 +24,37 @@ fun databaseArguments(postgres: PostgreSQLContainer): Array<String> {
         "--spring.liquibase.user=${postgres.username}",
         "--spring.liquibase.password=${postgres.password}",
     )
+}
+
+fun startCatalog(postgres: PostgreSQLContainer): ConfigurableApplicationContext =
+    SpringApplicationBuilder(CatalogApplication::class.java).registerShutdownHook(false).run(
+        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=0",
+    )
+
+fun startOrdering(postgres: PostgreSQLContainer, grpcPort: Int, vararg options: String): ConfigurableApplicationContext =
+    SpringApplicationBuilder(OrderingApplication::class.java).registerShutdownHook(false).run(
+        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=$grpcPort", *options,
+    )
+
+class TestBackend(postgres: PostgreSQLContainer, catalogPostgres: PostgreSQLContainer = postgres) : AutoCloseable {
+    private val catalog = startCatalog(catalogPostgres)
+    private val ordering = try {
+        startOrdering(postgres, catalog.getBean(Server::class.java).port)
+    } catch (failure: Exception) {
+        catalog.close()
+        throw failure
+    }
+
+    fun uri(path: String): URI {
+        val target = if (path.startsWith("/api/v1/categories") || path.startsWith("/api/v1/products")) catalog else ordering
+        return URI.create("http://localhost:${target.environment.getRequiredProperty("local.server.port")}$path")
+    }
+
+    override fun close() {
+        try {
+            ordering.close()
+        } finally {
+            catalog.close()
+        }
+    }
 }

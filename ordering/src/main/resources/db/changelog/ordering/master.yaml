@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/ordering/001-standalone-orders.sql
+  - include:
+      file: db/changelog/ordering/002-remove-order-version.sql
+  - include:
+      file: db/changelog/ordering/003-drop-catalog-fk.sql

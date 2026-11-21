@@ -3,8 +3,6 @@ package ru.gusev.tastyandtochka.ordering.application
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.reactive.TransactionalEventPublisher
-import ru.gusev.tastyandtochka.catalog.api.CatalogQuery
-import ru.gusev.tastyandtochka.catalog.api.ProductForOrder
 import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
 import ru.gusev.tastyandtochka.ordering.api.OrderAmountTooLargeException
 import ru.gusev.tastyandtochka.ordering.api.OrderNotFoundException
@@ -20,7 +18,7 @@ import java.util.UUID
 
 @Service
 class OrderService(
-    private val catalog: CatalogQuery,
+    private val catalog: OrderCatalog,
     private val repository: OrderRepository,
     private val events: TransactionalEventPublisher,
 ) {

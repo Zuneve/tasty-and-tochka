@@ -3,7 +3,7 @@ package ru.gusev.tastyandtochka.ordering.domain
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
-import ru.gusev.tastyandtochka.catalog.domain.Product
+import ru.gusev.tastyandtochka.ordering.application.ProductForOrder
 import java.time.Instant
 import java.util.UUID
 
@@ -69,7 +69,7 @@ class OrderTest {
 
     @Test
     fun `keeps item price and name when the catalog product changes`() {
-        var product = Product(UUID.randomUUID(), UUID.randomUUID(), "Burger", null, 19900, true)
+        var product = ProductForOrder(UUID.randomUUID(), "Burger", 19900, true)
         val order = order(listOf(OrderItem(product.id, product.name, product.priceInKopecks, 2)))
 
         product = product.copy(name = "New burger", priceInKopecks = 24900, available = false)

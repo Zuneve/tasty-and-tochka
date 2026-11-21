@@ -13,7 +13,11 @@ import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
-import ru.gusev.tastyandtochka.catalog.api.CatalogQuery
+import io.grpc.ManagedChannelBuilder
+import io.grpc.Server
+import ru.gusev.tastyandtochka.catalog.CatalogApplication
+import ru.gusev.tastyandtochka.contracts.catalog.v1.CatalogGrpc
+import ru.gusev.tastyandtochka.contracts.catalog.v1.GetProductsRequest
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -21,8 +25,9 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(classes = [CatalogApplication::class], webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["catalog.grpc.port=0"])
 @Testcontainers
 class CatalogApiTest {
     companion object {
@@ -49,7 +54,7 @@ class CatalogApiTest {
         get() = JdbcTemplate(testDataSource(postgres))
 
     @Autowired
-    private lateinit var catalog: CatalogQuery
+    private lateinit var grpcServer: Server
 
     private val client = HttpClient.newHttpClient()
     private val json = JsonMapper()
@@ -124,17 +129,27 @@ class CatalogApiTest {
         val unavailableId = UUID.fromString("20000000-0000-0000-0000-000000000006")
         val missingId = UUID.fromString("00000000-0000-0000-0000-000000000000")
 
-        val products = catalog.findProducts(setOf(availableId, unavailableId, missingId)).block()!!
+        val products = productsByGrpc(availableId, unavailableId, missingId)
 
-        assertEquals(setOf(availableId, unavailableId), products.map { it.id }.toSet())
-        assertEquals(19900L, products.single { it.id == availableId }.priceInKopecks)
-        assertFalse(products.single { it.id == unavailableId }.available)
+        assertEquals(setOf(availableId.toString(), unavailableId.toString()), products.map { it.id }.toSet())
+        assertEquals(19900L, products.single { it.id == availableId.toString() }.priceInKopecks)
+        assertFalse(products.single { it.id == unavailableId.toString() }.available)
     }
 
     @Test
     fun `public catalog query accepts an empty set`() {
-        assertTrue(catalog.findProducts(emptySet()).block()!!.isEmpty())
+        assertTrue(productsByGrpc().isEmpty())
     }
+
+    private fun productsByGrpc(vararg ids: UUID) =
+        ManagedChannelBuilder.forAddress("localhost", grpcServer.port).usePlaintext().build().let { channel ->
+            try {
+                val request = GetProductsRequest.newBuilder().addAllProductIds(ids.map(UUID::toString)).build()
+                CatalogGrpc.newBlockingStub(channel).withDeadlineAfter(3, TimeUnit.SECONDS).getProductsForOrder(request).productsList
+            } finally {
+                channel.shutdownNow()
+            }
+        }
 
     private fun get(path: String): HttpResponse<String> {
         val port = environment.getRequiredProperty("local.server.port")

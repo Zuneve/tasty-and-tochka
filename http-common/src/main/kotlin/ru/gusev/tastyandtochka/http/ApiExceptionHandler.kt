@@ -1,4 +1,4 @@
-package ru.gusev.tastyandtochka.infrastructure.http
+package ru.gusev.tastyandtochka.http
 
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
@@ -6,50 +6,13 @@ import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
-import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.bind.support.WebExchangeBindException
 import org.springframework.web.server.ResponseStatusException
 import org.springframework.web.server.ServerWebExchange
-import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
-import ru.gusev.tastyandtochka.ordering.api.OrderAmountTooLargeException
-import ru.gusev.tastyandtochka.ordering.api.OrderNotFoundException
-import ru.gusev.tastyandtochka.ordering.api.OrderStatusConflictException
-import ru.gusev.tastyandtochka.ordering.api.ProductsNotFoundException
-import ru.gusev.tastyandtochka.ordering.api.ProductsUnavailableException
-import ru.gusev.tastyandtochka.ordering.domain.InvalidOrderStatusTransitionException
 import java.util.UUID
 
-@RestControllerAdvice
-class ApiExceptionHandler {
+open class ApiExceptionHandler {
     private val apiLogger = LoggerFactory.getLogger(ApiExceptionHandler::class.java)
-
-    @ExceptionHandler(InvalidOrderException::class)
-    fun invalidOrder(exception: InvalidOrderException, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.BAD_REQUEST, "INVALID_ORDER", exception.message ?: "Invalid order", request)
-
-    @ExceptionHandler(ProductsNotFoundException::class)
-    fun missingProducts(exception: ProductsNotFoundException, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.UNPROCESSABLE_CONTENT, "PRODUCTS_NOT_FOUND", "Some requested products do not exist", request, exception.productIds)
-
-    @ExceptionHandler(ProductsUnavailableException::class)
-    fun unavailableProducts(exception: ProductsUnavailableException, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.UNPROCESSABLE_CONTENT, "PRODUCTS_UNAVAILABLE", "Some requested products are unavailable", request, exception.productIds)
-
-    @ExceptionHandler(OrderAmountTooLargeException::class)
-    fun amountTooLarge(request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.UNPROCESSABLE_CONTENT, "ORDER_AMOUNT_TOO_LARGE", "Order amount exceeds the supported range", request)
-
-    @ExceptionHandler(OrderNotFoundException::class)
-    fun missingOrder(exception: OrderNotFoundException, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", exception.message ?: "Order was not found", request)
-
-    @ExceptionHandler(OrderStatusConflictException::class)
-    fun statusConflict(exception: OrderStatusConflictException, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.CONFLICT, "ORDER_STATUS_CONFLICT", exception.message ?: "Order status has changed", request)
-
-    @ExceptionHandler(InvalidOrderStatusTransitionException::class)
-    fun invalidTransition(exception: InvalidOrderStatusTransitionException, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> =
-        error(HttpStatus.CONFLICT, "INVALID_ORDER_STATUS_TRANSITION", exception.message ?: "Order status transition is not allowed", request)
 
     @ExceptionHandler(Exception::class)
     fun unexpected(exception: Exception, request: ServerWebExchange): ResponseEntity<ApiErrorResponse> {
@@ -95,7 +58,7 @@ class ApiExceptionHandler {
             .body(ApiErrorResponse(code, message))
     }
 
-    private fun error(
+    protected fun error(
         status: HttpStatus,
         code: String,
         message: String,

@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
@@ -35,7 +34,7 @@ class TastyAndTochkaApplicationTests {
             }
         }
 
-        val firstChangeLog = startApplication("classpath:db/changelog/db.changelog-before-status-lock.yaml").use { context ->
+        val firstChangeLog = startApplication("classpath:db/changelog/db.changelog-before-status-lock.yaml").use {
             val jdbc = JdbcTemplate(testDataSource(postgres))
             assertMenu(jdbc, expectedChangeSets = 3)
             assertEquals(0, count(jdbc, "orders"))
@@ -63,7 +62,7 @@ class TastyAndTochkaApplicationTests {
             changeLog(jdbc)
         }
 
-        startApplication().use { context ->
+        startApplication().use {
             val jdbc = JdbcTemplate(testDataSource(postgres))
             assertEquals(upgradedChangeLog, changeLog(jdbc))
             assertEquals(1, count(jdbc, "orders"))
@@ -73,15 +72,11 @@ class TastyAndTochkaApplicationTests {
     }
 
     private fun startApplication(
-        changeLog: String = "classpath:db/changelog/db.changelog-master.yaml",
+        changeLog: String = "classpath:db/changelog/ordering/master.yaml",
     ): ConfigurableApplicationContext =
-        SpringApplicationBuilder(TastyAndTochkaApplication::class.java).run(
-            *databaseArguments(postgres),
-            "--spring.liquibase.change-log=$changeLog",
-            "--server.port=0",
-        )
+        startOrdering(postgres, 9090, "--spring.liquibase.change-log=$changeLog")
 
-    private fun assertMenu(jdbc: JdbcTemplate, expectedChangeSets: Int = 4) {
+    private fun assertMenu(jdbc: JdbcTemplate, expectedChangeSets: Int = 6) {
         assertEquals(3, count(jdbc, "categories"))
         assertEquals(6, count(jdbc, "products"))
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM products WHERE NOT available", Int::class.java))
