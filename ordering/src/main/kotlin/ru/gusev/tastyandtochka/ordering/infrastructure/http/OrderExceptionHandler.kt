@@ -5,6 +5,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.server.ServerWebExchange
 import ru.gusev.tastyandtochka.http.ApiExceptionHandler
+import ru.gusev.tastyandtochka.ordering.api.CatalogTimeoutException
+import ru.gusev.tastyandtochka.ordering.api.CatalogUnavailableException
 import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
 import ru.gusev.tastyandtochka.ordering.api.OrderAmountTooLargeException
 import ru.gusev.tastyandtochka.ordering.api.OrderNotFoundException
@@ -15,6 +17,14 @@ import ru.gusev.tastyandtochka.ordering.domain.InvalidOrderStatusTransitionExcep
 
 @RestControllerAdvice
 class OrderExceptionHandler : ApiExceptionHandler() {
+    @ExceptionHandler(CatalogTimeoutException::class)
+    fun catalogTimeout(exception: CatalogTimeoutException, request: ServerWebExchange) =
+        error(HttpStatus.GATEWAY_TIMEOUT, "CATALOG_TIMEOUT", "Catalog timed out", request, exception = exception)
+
+    @ExceptionHandler(CatalogUnavailableException::class)
+    fun catalogUnavailable(exception: CatalogUnavailableException, request: ServerWebExchange) =
+        error(HttpStatus.SERVICE_UNAVAILABLE, "CATALOG_UNAVAILABLE", "Catalog is unavailable", request, exception = exception)
+
     @ExceptionHandler(InvalidOrderException::class)
     fun invalidOrder(exception: InvalidOrderException, request: ServerWebExchange) =
         error(HttpStatus.BAD_REQUEST, "INVALID_ORDER", exception.message ?: "Invalid order", request)

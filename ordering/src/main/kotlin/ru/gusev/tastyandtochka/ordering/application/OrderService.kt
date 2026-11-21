@@ -1,8 +1,11 @@
 package ru.gusev.tastyandtochka.ordering.application
 
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.reactive.TransactionalEventPublisher
+import org.springframework.transaction.reactive.TransactionalOperator
+import org.springframework.transaction.reactive.executeAndAwait
 import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
 import ru.gusev.tastyandtochka.ordering.api.OrderAmountTooLargeException
 import ru.gusev.tastyandtochka.ordering.api.OrderNotFoundException
@@ -21,19 +24,18 @@ class OrderService(
     private val catalog: OrderCatalog,
     private val repository: OrderRepository,
     private val events: TransactionalEventPublisher,
+    private val eventStore: OrderEventStore,
+    private val transactions: TransactionalOperator,
 ) {
-    @Transactional
-    fun create(command: CreateOrderCommand): Mono<Order> {
-        return Mono.defer {
-            val productIds = validateItems(command.items)
-            catalog.findProducts(productIds).flatMap { products ->
-                val productsById = checkProducts(productIds, products)
-                val order = buildOrder(command.items, productsById)
-                val event = OrderCreatedEvent(order.id, order.items.size, order.totalPriceInKopecks)
-                repository.save(order)
-                    .then(events.publishEvent(event))
-                    .thenReturn(order)
-            }
+    suspend fun create(command: CreateOrderCommand): Order {
+        val productIds = validateItems(command.items)
+        val order = buildOrder(command.items, checkProducts(productIds, catalog.findProducts(productIds)))
+        return transactions.executeAndAwait {
+            repository.save(order)
+                .then(eventStore.append(OrderHistoryEvent(order.id, null, order.status)))
+                .then(events.publishEvent(OrderCreatedEvent(order.id, order.items.size, order.totalPriceInKopecks)))
+                .awaitSingleOrNull()
+            order
         }
     }
 
@@ -57,10 +59,13 @@ class OrderService(
                         throw OrderStatusConflictException(id)
                     }
                     val event = OrderStatusChangedEvent(order.id, previousStatus, order.status)
-                    events.publishEvent(event).thenReturn(order)
+                    eventStore.append(OrderHistoryEvent(id, previousStatus, order.status))
+                        .then(events.publishEvent(event)).thenReturn(order)
                 }
             }
     }
+
+    fun history(id: UUID): Mono<List<OrderHistoryEvent>> = get(id).then(eventStore.history(id))
 
     private fun validateItems(items: List<RequestedOrderItem>): Set<UUID> {
         if (items.isEmpty() || items.size > 100) {

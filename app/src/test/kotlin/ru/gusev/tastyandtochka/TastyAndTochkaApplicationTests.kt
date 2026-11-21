@@ -76,7 +76,7 @@ class TastyAndTochkaApplicationTests {
     ): ConfigurableApplicationContext =
         startOrdering(postgres, 9090, "--spring.liquibase.change-log=$changeLog")
 
-    private fun assertMenu(jdbc: JdbcTemplate, expectedChangeSets: Int = 6) {
+    private fun assertMenu(jdbc: JdbcTemplate, expectedChangeSets: Int = 7) {
         assertEquals(3, count(jdbc, "categories"))
         assertEquals(6, count(jdbc, "products"))
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM products WHERE NOT available", Int::class.java))

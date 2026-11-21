@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController
 import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
 import ru.gusev.tastyandtochka.ordering.application.ChangeOrderStatusCommand
 import ru.gusev.tastyandtochka.ordering.application.CreateOrderCommand
+import ru.gusev.tastyandtochka.ordering.application.OrderHistoryEvent
 import ru.gusev.tastyandtochka.ordering.application.OrderService
 import ru.gusev.tastyandtochka.ordering.application.RequestedOrderItem
 import reactor.core.publisher.Mono
@@ -22,7 +23,7 @@ import java.util.UUID
 @RequestMapping("/api/v1/orders")
 class OrderController(private val service: OrderService) {
     @PostMapping
-    fun create(@Valid @RequestBody request: CreateOrderRequest): Mono<ResponseEntity<OrderResponse>> {
+    suspend fun create(@Valid @RequestBody request: CreateOrderRequest): ResponseEntity<OrderResponse> {
         val items = ArrayList<RequestedOrderItem>(request.items.size)
         for (item in request.items) {
             if (item == null) {
@@ -30,15 +31,17 @@ class OrderController(private val service: OrderService) {
             }
             items.add(RequestedOrderItem(item.productId, item.quantity))
         }
-        return service.create(CreateOrderCommand(items)).map { order ->
-            ResponseEntity.created(URI.create("/api/v1/orders/${order.id}")).body(order.toResponse())
-        }
+        val order = service.create(CreateOrderCommand(items))
+        return ResponseEntity.created(URI.create("/api/v1/orders/${order.id}")).body(order.toResponse())
     }
 
     @GetMapping("/{id}")
     fun get(@PathVariable(name = "id") id: UUID): Mono<OrderResponse> {
         return service.get(id).map { order -> order.toResponse() }
     }
+
+    @GetMapping("/{id}/history")
+    fun history(@PathVariable(name = "id") id: UUID): Mono<List<OrderHistoryEvent>> = service.history(id)
 
     @PatchMapping("/{id}/status")
     fun changeStatus(

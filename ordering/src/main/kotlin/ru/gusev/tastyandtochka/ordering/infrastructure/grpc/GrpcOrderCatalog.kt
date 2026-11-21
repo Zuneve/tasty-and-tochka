@@ -2,13 +2,18 @@ package ru.gusev.tastyandtochka.ordering.infrastructure.grpc
 
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
-import kotlinx.coroutines.reactor.mono
+import io.grpc.Status
+import io.grpc.StatusException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.stereotype.Component
 import ru.gusev.tastyandtochka.contracts.catalog.v1.CatalogGrpcKt
 import ru.gusev.tastyandtochka.contracts.catalog.v1.GetProductsRequest
+import ru.gusev.tastyandtochka.ordering.api.CatalogTimeoutException
+import ru.gusev.tastyandtochka.ordering.api.CatalogUnavailableException
 import ru.gusev.tastyandtochka.ordering.application.OrderCatalog
 import ru.gusev.tastyandtochka.ordering.application.ProductForOrder
 import java.util.UUID
@@ -22,13 +27,37 @@ class CatalogChannelConfiguration {
 }
 
 @Component
-class GrpcOrderCatalog(channel: ManagedChannel) : OrderCatalog {
+class GrpcOrderCatalog(
+    channel: ManagedChannel,
+    @Value("\${catalog.grpc.deadline-ms:500}") private val deadline: Long,
+    @Value("\${catalog.grpc.budget-ms:1200}") private val budget: Long,
+) : OrderCatalog {
     private val stub = CatalogGrpcKt.CatalogCoroutineStub(channel)
 
-    override fun findProducts(ids: Set<UUID>) = mono {
+    override suspend fun findProducts(ids: Set<UUID>): List<ProductForOrder> {
         val request = GetProductsRequest.newBuilder().addAllProductIds(ids.map(UUID::toString)).build()
-        stub.withDeadlineAfter(1, TimeUnit.SECONDS).getProductsForOrder(request).productsList.map { product ->
+        val response = try {
+            withTimeoutOrNull(budget) {
+                try {
+                    call(request)
+                } catch (failure: StatusException) {
+                    if (failure.status.code != Status.Code.UNAVAILABLE) throw failure
+                    delay(100)
+                    call(request)
+                }
+            } ?: throw CatalogTimeoutException()
+        } catch (failure: StatusException) {
+            throw when (failure.status.code) {
+                Status.Code.DEADLINE_EXCEEDED -> CatalogTimeoutException(failure)
+                Status.Code.UNAVAILABLE -> CatalogUnavailableException(failure)
+                else -> failure
+            }
+        }
+        return response.productsList.map { product ->
             ProductForOrder(UUID.fromString(product.id), product.name, product.priceInKopecks, product.available)
         }
     }
+
+    private suspend fun call(request: GetProductsRequest) =
+        stub.withDeadlineAfter(deadline, TimeUnit.MILLISECONDS).getProductsForOrder(request)
 }

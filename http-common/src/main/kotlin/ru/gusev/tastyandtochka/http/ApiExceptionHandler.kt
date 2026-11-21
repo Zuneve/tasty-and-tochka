@@ -64,8 +64,9 @@ open class ApiExceptionHandler {
         message: String,
         request: ServerWebExchange,
         productIds: Set<UUID>? = null,
+        exception: Exception? = null,
     ): ResponseEntity<ApiErrorResponse> {
-        logFailure(status, code, request)
+        logFailure(status, code, request, exception)
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON)
             .body(ApiErrorResponse(code, message, productIds))
     }

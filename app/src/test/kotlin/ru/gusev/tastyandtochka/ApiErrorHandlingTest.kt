@@ -129,6 +129,7 @@ class ApiErrorHandlingTest {
         val id = original["id"].asString()
         val ordersBefore = count("orders")
         val itemsBefore = count("order_items")
+        val outboxBefore = count("order_outbox")
         jdbc.execute(
             """
             CREATE FUNCTION test_reject_commit() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
@@ -156,6 +157,7 @@ class ApiErrorHandlingTest {
                 assertTrue(events.list.isEmpty(), "Rolled-back operations must not produce success logs")
                 assertEquals(ordersBefore, count("orders"))
                 assertEquals(itemsBefore, count("order_items"))
+                assertEquals(outboxBefore, count("order_outbox"))
                 assertEquals(original, json.readTree(request("GET", "/api/v1/orders/$id").body()))
             }
         } finally {

@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/ordering/002-remove-order-version.sql
   - include:
       file: db/changelog/ordering/003-drop-catalog-fk.sql
+  - include:
+      file: db/changelog/ordering/004-order-history.sql

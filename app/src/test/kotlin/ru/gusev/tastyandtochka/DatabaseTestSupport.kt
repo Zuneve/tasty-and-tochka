@@ -33,7 +33,7 @@ fun startCatalog(postgres: PostgreSQLContainer): ConfigurableApplicationContext 
 
 fun startOrdering(postgres: PostgreSQLContainer, grpcPort: Int, vararg options: String): ConfigurableApplicationContext =
     SpringApplicationBuilder(OrderingApplication::class.java).registerShutdownHook(false).run(
-        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=$grpcPort", *options,
+        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=$grpcPort", "--app.kafka.enabled=false", *options,
     )
 
 class TestBackend(postgres: PostgreSQLContainer, catalogPostgres: PostgreSQLContainer = postgres) : AutoCloseable {

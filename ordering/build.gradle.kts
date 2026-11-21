@@ -1,1 +1,3 @@
-// Shared service configuration lives in the root build.
+dependencies {
+    "implementation"("org.springframework.boot:spring-boot-starter-kafka")
+}

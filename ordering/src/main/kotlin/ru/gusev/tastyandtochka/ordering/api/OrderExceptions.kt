@@ -2,6 +2,10 @@ package ru.gusev.tastyandtochka.ordering.api
 
 import java.util.UUID
 
+class CatalogTimeoutException(cause: Throwable? = null) : RuntimeException("Catalog timed out", cause)
+
+class CatalogUnavailableException(cause: Throwable) : RuntimeException("Catalog is unavailable", cause)
+
 class InvalidOrderException(message: String) : RuntimeException(message)
 
 class ProductsNotFoundException(val productIds: Set<UUID>) :
