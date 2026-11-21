@@ -33,6 +33,7 @@ services:
       R2DBC_URL: r2dbc:postgresql://postgres:5432/catalog
       POSTGRES_USER: catalog
       POSTGRES_PASSWORD: ${CATALOG_DB_PASSWORD:-local_catalog}
+      LOGGING_LEVEL_RU_GUSEV_TASTYANDTOCHKA: ${APP_LOG_LEVEL:-INFO}
 
   ordering:
     <<: *backend
@@ -49,6 +50,7 @@ services:
       R2DBC_URL: r2dbc:postgresql://postgres:5432/ordering
       POSTGRES_USER: ordering
       POSTGRES_PASSWORD: ${ORDERING_DB_PASSWORD:-local_ordering}
+      LOGGING_LEVEL_RU_GUSEV_TASTYANDTOCHKA: ${APP_LOG_LEVEL:-INFO}
       CATALOG_GRPC_HOST: catalog
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
 

@@ -5,12 +5,14 @@ enum class OrderStatus {
     PREPARING,
     READY,
     COMPLETED,
-    CANCELLED;
+    CANCELLED,
+    ;
 
-    fun canTransitionTo(newStatus: OrderStatus): Boolean = when (this) {
-        CREATED -> newStatus == PREPARING || newStatus == CANCELLED
-        PREPARING -> newStatus == READY
-        READY -> newStatus == COMPLETED
-        COMPLETED, CANCELLED -> false
-    }
+    fun canTransitionTo(newStatus: OrderStatus): Boolean =
+        when (this) {
+            CREATED -> newStatus == PREPARING || newStatus == CANCELLED
+            PREPARING -> newStatus == READY
+            READY -> newStatus == COMPLETED
+            COMPLETED, CANCELLED -> false
+        }
 }

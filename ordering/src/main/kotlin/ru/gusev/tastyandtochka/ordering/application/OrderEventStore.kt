@@ -7,6 +7,7 @@ import java.util.UUID
 
 interface OrderEventStore {
     fun append(event: OrderHistoryEvent): Mono<Void>
+
     fun history(orderId: UUID): Mono<List<OrderHistoryEvent>>
 }
 

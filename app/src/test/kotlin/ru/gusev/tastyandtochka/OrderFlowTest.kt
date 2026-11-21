@@ -8,8 +8,8 @@ import kotlinx.coroutines.delay
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.ApplicationListener
+import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.DockerClientFactory
@@ -109,11 +109,12 @@ class OrderFlowTest {
     @Test
     fun `catalog deadline aborts checkout without retrying or writing the order`() {
         val calls = AtomicInteger()
-        val fake = grpc {
-            calls.incrementAndGet()
-            delay(5000)
-            GetProductsResponse.getDefaultInstance()
-        }
+        val fake =
+            grpc {
+                calls.incrementAndGet()
+                delay(5000)
+                GetProductsResponse.getDefaultInstance()
+            }
         try {
             startOrdering(orderingDb, fake.port, "--catalog.grpc.deadline-ms=1000", "--catalog.grpc.budget-ms=2000").use { ordering ->
                 val ordersBefore = count("orders")
@@ -134,13 +135,20 @@ class OrderFlowTest {
         val enteredCatalog = CountDownLatch(1)
         val reply = CompletableDeferred<Unit>()
         val calls = AtomicInteger()
-        val fake = grpc {
-            if (calls.incrementAndGet() == 1) throw Status.UNAVAILABLE.asException()
-            enteredCatalog.countDown()
-            reply.await()
-            val item = ProductSnapshot.newBuilder().setId(AVAILABLE).setName("Burger").setPriceInKopecks(100).setAvailable(true)
-            GetProductsResponse.newBuilder().addProducts(item).build()
-        }
+        val fake =
+            grpc {
+                if (calls.incrementAndGet() == 1) throw Status.UNAVAILABLE.asException()
+                enteredCatalog.countDown()
+                reply.await()
+                val item =
+                    ProductSnapshot
+                        .newBuilder()
+                        .setId(AVAILABLE)
+                        .setName("Burger")
+                        .setPriceInKopecks(100)
+                        .setAvailable(true)
+                GetProductsResponse.newBuilder().addProducts(item).build()
+            }
         try {
             startOrdering(orderingDb, fake.port, "--catalog.grpc.deadline-ms=5000", "--catalog.grpc.budget-ms=5500").use { ordering ->
                 val outboxBefore = count("order_outbox")
@@ -165,23 +173,44 @@ class OrderFlowTest {
         }
     }
 
-    private fun grpc(reply: suspend () -> GetProductsResponse): Server = ServerBuilder.forPort(0)
-        .addService(object : CatalogGrpcKt.CatalogCoroutineImplBase() {
-            override suspend fun getProductsForOrder(request: GetProductsRequest): GetProductsResponse = reply()
-        }).build().start()
+    private fun grpc(reply: suspend () -> GetProductsResponse): Server =
+        ServerBuilder
+            .forPort(0)
+            .addService(
+                object : CatalogGrpcKt.CatalogCoroutineImplBase() {
+                    override suspend fun getProductsForOrder(request: GetProductsRequest): GetProductsResponse = reply()
+                },
+            ).build()
+            .start()
 
-    private fun history(context: ConfigurableApplicationContext, path: String): List<String> =
-        read(send(context, "GET", "$path/history"), 200).toList().map { it["status"].asString() }
+    private fun history(
+        context: ConfigurableApplicationContext,
+        path: String,
+    ): List<String> = read(send(context, "GET", "$path/history"), 200).toList().map { it["status"].asString() }
 
-    private fun send(context: ConfigurableApplicationContext, method: String, path: String, payload: String? = null) =
-        client.send(request(context, method, path, payload), HttpResponse.BodyHandlers.ofString())
+    private fun send(
+        context: ConfigurableApplicationContext,
+        method: String,
+        path: String,
+        payload: String? = null,
+    ) = client.send(request(context, method, path, payload), HttpResponse.BodyHandlers.ofString())
 
-    private fun request(context: ConfigurableApplicationContext, method: String, path: String, payload: String?) =
-        HttpRequest.newBuilder(URI.create("http://localhost:${context.environment.getRequiredProperty("local.server.port")}$path"))
-            .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json")
-            .method(method, payload?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody()).build()
+    private fun request(
+        context: ConfigurableApplicationContext,
+        method: String,
+        path: String,
+        payload: String?,
+    ) = HttpRequest
+        .newBuilder(URI.create("http://localhost:${context.environment.getRequiredProperty("local.server.port")}$path"))
+        .timeout(Duration.ofSeconds(10))
+        .header("Content-Type", "application/json")
+        .method(method, payload?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
+        .build()
 
-    private fun read(response: HttpResponse<String>, status: Int): JsonNode {
+    private fun read(
+        response: HttpResponse<String>,
+        status: Int,
+    ): JsonNode {
         assertEquals(status, response.statusCode(), response.body())
         return json.readTree(response.body())
     }
@@ -190,7 +219,10 @@ class OrderFlowTest {
 
     private fun orderBody(product: String) = """{"items":[{"productId":"$product","quantity":2}]}"""
 
-    private fun eventually(timeout: Duration = Duration.ofSeconds(30), condition: () -> Boolean) {
+    private fun eventually(
+        timeout: Duration = Duration.ofSeconds(30),
+        condition: () -> Boolean,
+    ) {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (System.nanoTime() < deadline) {
             if (condition()) return

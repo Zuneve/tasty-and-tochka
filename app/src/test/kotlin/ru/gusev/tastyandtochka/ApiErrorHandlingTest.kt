@@ -60,7 +60,10 @@ class ApiErrorHandlingTest {
         "POST, /api/v1/orders, 400, INVALID_REQUEST",
     )
     fun `returns consistent JSON errors for catalog orders and unknown resources`(
-        method: String, path: String, status: Int, code: String,
+        method: String,
+        path: String,
+        status: Int,
+        code: String,
     ) {
         val response = request(method, path, "{")
 
@@ -75,7 +78,13 @@ class ApiErrorHandlingTest {
         val response = request("POST", "/api/v1/categories", "{}")
 
         assertError(response, 405, "METHOD_NOT_ALLOWED")
-        assertTrue(response.headers().firstValue("Allow").orElse("").contains("GET"))
+        assertTrue(
+            response
+                .headers()
+                .firstValue("Allow")
+                .orElse("")
+                .contains("GET"),
+        )
     }
 
     @Test
@@ -83,7 +92,13 @@ class ApiErrorHandlingTest {
         val response = request("POST", "/api/v1/orders", validOrder(), contentType = "text/plain")
 
         assertError(response, 415, "UNSUPPORTED_MEDIA_TYPE")
-        assertTrue(response.headers().firstValue("Accept").orElse("").contains("application/json"))
+        assertTrue(
+            response
+                .headers()
+                .firstValue("Accept")
+                .orElse("")
+                .contains("application/json"),
+        )
     }
 
     @Test
@@ -95,10 +110,12 @@ class ApiErrorHandlingTest {
 
     @Test
     fun `validation errors identify the invalid field without exposing internals`() {
-        val response = request(
-            "POST", "/api/v1/orders",
-            """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":0}]}""",
-        )
+        val response =
+            request(
+                "POST",
+                "/api/v1/orders",
+                """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":0}]}""",
+            )
 
         val error = assertError(response, 400, "INVALID_REQUEST")
 
@@ -151,7 +168,8 @@ class ApiErrorHandlingTest {
                 assertError(request("POST", "/api/v1/orders", validOrder()), 500, "INTERNAL_ERROR")
                 assertError(
                     request("PATCH", "/api/v1/orders/$id/status", """{"status":"PREPARING","expectedStatus":"CREATED"}"""),
-                    500, "INTERNAL_ERROR",
+                    500,
+                    "INTERNAL_ERROR",
                 )
 
                 assertTrue(events.list.isEmpty(), "Rolled-back operations must not produce success logs")
@@ -178,9 +196,19 @@ class ApiErrorHandlingTest {
         }
     }
 
-    private fun assertError(response: HttpResponse<String>, status: Int, code: String): JsonNode {
+    private fun assertError(
+        response: HttpResponse<String>,
+        status: Int,
+        code: String,
+    ): JsonNode {
         assertEquals(status, response.statusCode(), response.body())
-        assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"))
+        assertTrue(
+            response
+                .headers()
+                .firstValue("Content-Type")
+                .orElse("")
+                .startsWith("application/json"),
+        )
         assertFalse(response.body().contains("test commit failure"))
         val error = json.readTree(response.body())
         assertEquals(code, error["code"].asString())
@@ -189,8 +217,7 @@ class ApiErrorHandlingTest {
         return error
     }
 
-    private fun validOrder() =
-        """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":2}]}"""
+    private fun validOrder() = """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":2}]}"""
 
     private fun count(table: String): Long = jdbc.queryForObject("SELECT count(*) FROM $table", Long::class.java)!!
 
@@ -201,11 +228,13 @@ class ApiErrorHandlingTest {
         contentType: String = "application/json",
         accept: String = "application/json",
     ): HttpResponse<String> {
-        val request = HttpRequest.newBuilder(context.uri(path))
-            .header("Content-Type", contentType)
-            .header("Accept", accept)
-            .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
-            .build()
+        val request =
+            HttpRequest
+                .newBuilder(context.uri(path))
+                .header("Content-Type", contentType)
+                .header("Accept", accept)
+                .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it) } ?: HttpRequest.BodyPublishers.noBody())
+                .build()
         return client.send(request, HttpResponse.BodyHandlers.ofString())
     }
 }

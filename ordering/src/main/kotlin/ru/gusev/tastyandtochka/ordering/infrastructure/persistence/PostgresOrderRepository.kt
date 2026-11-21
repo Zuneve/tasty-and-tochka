@@ -8,24 +8,27 @@ import org.springframework.data.relational.core.query.Criteria
 import org.springframework.data.relational.core.query.Query
 import org.springframework.data.relational.core.query.Update
 import org.springframework.stereotype.Repository
+import reactor.core.publisher.Flux
+import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.ordering.application.OrderRepository
 import ru.gusev.tastyandtochka.ordering.domain.Order
 import ru.gusev.tastyandtochka.ordering.domain.OrderItem
 import ru.gusev.tastyandtochka.ordering.domain.OrderStatus
-import reactor.core.publisher.Flux
-import reactor.core.publisher.Mono
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
 @Repository
-class PostgresOrderRepository(private val template: R2dbcEntityTemplate) : OrderRepository {
+class PostgresOrderRepository(
+    private val template: R2dbcEntityTemplate,
+) : OrderRepository {
     override fun save(order: Order): Mono<Void> {
         val row = OrderRow(order.id, order.status.name, order.totalPriceInKopecks, order.createdAt.atOffset(ZoneOffset.UTC))
-        val savedItems = Flux.fromIterable(order.items).concatMap { item ->
-            val itemRow = OrderItemRow(order.id, item.productId, item.productName, item.unitPriceInKopecks, item.quantity)
-            template.insert(itemRow)
-        }
+        val savedItems =
+            Flux.fromIterable(order.items).concatMap { item ->
+                val itemRow = OrderItemRow(order.id, item.productId, item.productName, item.unitPriceInKopecks, item.quantity)
+                template.insert(itemRow)
+            }
         return template.insert(row).thenMany(savedItems).then()
     }
 
@@ -45,8 +48,16 @@ class PostgresOrderRepository(private val template: R2dbcEntityTemplate) : Order
         }
     }
 
-    override fun updateStatus(order: Order, expectedStatus: OrderStatus): Mono<Boolean> {
-        val condition = Criteria.where("id").`is`(order.id).and("status").`is`(expectedStatus.name)
+    override fun updateStatus(
+        order: Order,
+        expectedStatus: OrderStatus,
+    ): Mono<Boolean> {
+        val condition =
+            Criteria
+                .where("id")
+                .`is`(order.id)
+                .and("status")
+                .`is`(expectedStatus.name)
         val query = Query.query(condition)
         val update = Update.update("status", order.status.name)
         return template.update(OrderRow::class.java).matching(query).apply(update).map { updatedRows ->

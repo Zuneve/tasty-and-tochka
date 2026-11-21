@@ -91,14 +91,19 @@ class OrderApiTest {
         try {
             jdbc.update(
                 "UPDATE products SET name = ?, price_in_kopecks = ?, available = FALSE WHERE id = ?",
-                "Changed burger", 99900, productId,
+                "Changed burger",
+                99900,
+                productId,
             )
 
             assertEquals(order, body(get("/api/v1/orders/${order["id"].asString()}"), 200))
         } finally {
             jdbc.update(
                 "UPDATE products SET name = ?, price_in_kopecks = ?, available = ? WHERE id = ?",
-                original["name"], original["price_in_kopecks"], original["available"], productId,
+                original["name"],
+                original["price_in_kopecks"],
+                original["available"],
+                productId,
             )
         }
     }
@@ -117,19 +122,21 @@ class OrderApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = [
-        "{}",
-        "{",
-        """{"items":null}""",
-        """{"items":[]}""",
-        """{"items":[null]}""",
-        """{"items":[{"quantity":1}]}""",
-        """{"items":[{"productId":null,"quantity":1}]}""",
-        """{"items":[{"productId":"not-a-uuid","quantity":1}]}""",
-        """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":0}]}""",
-        """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":100}]}""",
-        """{"items":[{"productId":"20000000-0000-0000-0000-000000000001"}]}""",
-    ])
+    @ValueSource(
+        strings = [
+            "{}",
+            "{",
+            """{"items":null}""",
+            """{"items":[]}""",
+            """{"items":[null]}""",
+            """{"items":[{"quantity":1}]}""",
+            """{"items":[{"productId":null,"quantity":1}]}""",
+            """{"items":[{"productId":"not-a-uuid","quantity":1}]}""",
+            """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":0}]}""",
+            """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":100}]}""",
+            """{"items":[{"productId":"20000000-0000-0000-0000-000000000001"}]}""",
+        ],
+    )
     fun `rejects invalid requests without creating an order`(request: String) {
         val ordersBefore = count("orders")
         val itemsBefore = count("order_items")
@@ -149,7 +156,13 @@ class OrderApiTest {
         val response = post(defaultRequest(), contentType)
 
         assertEquals("UNSUPPORTED_MEDIA_TYPE", body(response, 415)["code"].asString())
-        assertTrue(response.headers().firstValue("Content-Type").orElse("").startsWith("application/json"))
+        assertTrue(
+            response
+                .headers()
+                .firstValue("Content-Type")
+                .orElse("")
+                .startsWith("application/json"),
+        )
         assertEquals(ordersBefore, count("orders"))
         assertEquals(itemsBefore, count("order_items"))
     }
@@ -241,15 +254,19 @@ class OrderApiTest {
 
     private fun startApplication() = TestBackend(postgres)
 
-    private fun defaultRequest() =
-        """{"items":[{"productId":"$FRIES_ID","quantity":1},{"productId":"$BURGER_ID","quantity":2}]}"""
+    private fun defaultRequest() = """{"items":[{"productId":"$FRIES_ID","quantity":1},{"productId":"$BURGER_ID","quantity":2}]}"""
 
-    private fun post(body: String, contentType: String = "application/json"): HttpResponse<String> = send(
-        HttpRequest.newBuilder(uri("/api/v1/orders"))
-            .header("Content-Type", contentType)
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build(),
-    )
+    private fun post(
+        body: String,
+        contentType: String = "application/json",
+    ): HttpResponse<String> =
+        send(
+            HttpRequest
+                .newBuilder(uri("/api/v1/orders"))
+                .header("Content-Type", contentType)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(),
+        )
 
     private fun get(path: String): HttpResponse<String> = send(HttpRequest.newBuilder(uri(path)).GET().build())
 
@@ -257,7 +274,10 @@ class OrderApiTest {
 
     private fun send(request: HttpRequest): HttpResponse<String> = client.send(request, HttpResponse.BodyHandlers.ofString())
 
-    private fun body(response: HttpResponse<String>, expectedStatus: Int): JsonNode {
+    private fun body(
+        response: HttpResponse<String>,
+        expectedStatus: Int,
+    ): JsonNode {
         assertEquals(expectedStatus, response.statusCode(), response.body())
         return json.readTree(response.body())
     }

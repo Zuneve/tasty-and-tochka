@@ -98,12 +98,13 @@ class OrderTest {
 
     @Test
     fun `validates all status transitions including repeated and terminal statuses`() {
-        val allowedTransitions = setOf(
-            OrderStatus.CREATED to OrderStatus.PREPARING,
-            OrderStatus.CREATED to OrderStatus.CANCELLED,
-            OrderStatus.PREPARING to OrderStatus.READY,
-            OrderStatus.READY to OrderStatus.COMPLETED,
-        )
+        val allowedTransitions =
+            setOf(
+                OrderStatus.CREATED to OrderStatus.PREPARING,
+                OrderStatus.CREATED to OrderStatus.CANCELLED,
+                OrderStatus.PREPARING to OrderStatus.READY,
+                OrderStatus.READY to OrderStatus.COMPLETED,
+            )
 
         for (from in OrderStatus.entries) {
             for (to in OrderStatus.entries) {
@@ -121,20 +122,22 @@ class OrderTest {
 
     private fun orderWithStatus(status: OrderStatus): Order {
         val order = order()
-        val transitions = when (status) {
-            OrderStatus.CREATED -> emptyList()
-            OrderStatus.PREPARING -> listOf(OrderStatus.PREPARING)
-            OrderStatus.READY -> listOf(OrderStatus.PREPARING, OrderStatus.READY)
-            OrderStatus.COMPLETED -> listOf(OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.COMPLETED)
-            OrderStatus.CANCELLED -> listOf(OrderStatus.CANCELLED)
-        }
+        val transitions =
+            when (status) {
+                OrderStatus.CREATED -> emptyList()
+                OrderStatus.PREPARING -> listOf(OrderStatus.PREPARING)
+                OrderStatus.READY -> listOf(OrderStatus.PREPARING, OrderStatus.READY)
+                OrderStatus.COMPLETED -> listOf(OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.COMPLETED)
+                OrderStatus.CANCELLED -> listOf(OrderStatus.CANCELLED)
+            }
         transitions.forEach(order::changeStatus)
         return order
     }
 
-    private fun order(items: List<OrderItem> = listOf(item())) =
-        Order(UUID.randomUUID(), items, Instant.parse("2026-10-18T12:00:00Z"))
+    private fun order(items: List<OrderItem> = listOf(item())) = Order(UUID.randomUUID(), items, Instant.parse("2026-10-18T12:00:00Z"))
 
-    private fun item(price: Long = 19900, quantity: Int = 1) =
-        OrderItem(UUID.randomUUID(), "Burger", price, quantity)
+    private fun item(
+        price: Long = 19900,
+        quantity: Int = 1,
+    ) = OrderItem(UUID.randomUUID(), "Burger", price, quantity)
 }

@@ -13,7 +13,5 @@ class ReactiveConfiguration {
     fun transactionalOperator(manager: ReactiveTransactionManager): TransactionalOperator = TransactionalOperator.create(manager)
 
     @Bean
-    fun transactionalEventPublisher(publisher: ApplicationEventPublisher): TransactionalEventPublisher {
-        return TransactionalEventPublisher(publisher)
-    }
+    fun transactionalEventPublisher(publisher: ApplicationEventPublisher): TransactionalEventPublisher = TransactionalEventPublisher(publisher)
 }

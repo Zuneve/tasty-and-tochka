@@ -45,22 +45,23 @@ class OrderHistoryKafka(
     override fun start() {
         running = true
         // Kafka send may block briefly while it waits for broker metadata.
-        relay = CoroutineScope(Dispatchers.IO).launch {
-            while (running) {
-                try {
-                    for (event in withTimeout(3000) { store.pending().awaitSingle() }) {
-                        if (!running) break
-                        kafka.send(topic, event.orderId.toString(), event.payload).await()
-                        withTimeout(3000) { store.sent(event.sequence).awaitSingleOrNull() }
+        relay =
+            CoroutineScope(Dispatchers.IO).launch {
+                while (running) {
+                    try {
+                        for (event in withTimeout(3000) { store.pending().awaitSingle() }) {
+                            if (!running) break
+                            kafka.send(topic, event.orderId.toString(), event.payload).await()
+                            withTimeout(3000) { store.sent(event.sequence).awaitSingleOrNull() }
+                        }
+                        delay(250)
+                    } catch (failure: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        logger.warn("Outbox delivery failed; will retry", failure)
+                        delay(1000)
                     }
-                    delay(250)
-                } catch (failure: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    logger.warn("Outbox delivery failed; will retry", failure)
-                    delay(1000)
                 }
             }
-        }
     }
 
     override fun stop(callback: Runnable) {

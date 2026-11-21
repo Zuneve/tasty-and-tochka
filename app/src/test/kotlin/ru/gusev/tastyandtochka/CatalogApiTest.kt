@@ -1,5 +1,7 @@
 package ru.gusev.tastyandtochka
 
+import io.grpc.ManagedChannelBuilder
+import io.grpc.Server
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -13,8 +15,6 @@ import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
-import io.grpc.ManagedChannelBuilder
-import io.grpc.Server
 import ru.gusev.tastyandtochka.catalog.CatalogApplication
 import ru.gusev.tastyandtochka.contracts.catalog.v1.CatalogGrpc
 import ru.gusev.tastyandtochka.contracts.catalog.v1.GetProductsRequest
@@ -62,9 +62,11 @@ class CatalogApiTest {
     @Test
     fun `returns categories from PostgreSQL`() {
         val categories = getJson("/api/v1/categories")
-        val expected = jdbc.query("SELECT id, name FROM categories") { row, _ ->
-            row.getString("id") to row.getString("name")
-        }.toMap()
+        val expected =
+            jdbc
+                .query("SELECT id, name FROM categories") { row, _ ->
+                    row.getString("id") to row.getString("name")
+                }.toMap()
 
         assertTrue(categories.isArray)
         assertEquals(3, categories.size())
@@ -145,7 +147,11 @@ class CatalogApiTest {
         ManagedChannelBuilder.forAddress("localhost", grpcServer.port).usePlaintext().build().let { channel ->
             try {
                 val request = GetProductsRequest.newBuilder().addAllProductIds(ids.map(UUID::toString)).build()
-                CatalogGrpc.newBlockingStub(channel).withDeadlineAfter(3, TimeUnit.SECONDS).getProductsForOrder(request).productsList
+                CatalogGrpc
+                    .newBlockingStub(channel)
+                    .withDeadlineAfter(3, TimeUnit.SECONDS)
+                    .getProductsForOrder(request)
+                    .productsList
             } finally {
                 channel.shutdownNow()
             }
@@ -160,7 +166,13 @@ class CatalogApiTest {
     private fun getJson(path: String): JsonNode {
         val response = get(path)
         assertEquals(200, response.statusCode(), response.body())
-        assertTrue(response.headers().firstValue("content-type").orElse("").startsWith("application/json"))
+        assertTrue(
+            response
+                .headers()
+                .firstValue("content-type")
+                .orElse("")
+                .startsWith("application/json"),
+        )
         return json.readTree(response.body())
     }
 }

@@ -14,12 +14,10 @@ import java.net.URI
 import javax.sql.DataSource
 
 // JDBC is used only by tests to inspect data and hold independent row locks.
-fun testDataSource(postgres: PostgreSQLContainer): DataSource {
-    return DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password)
-}
+fun testDataSource(postgres: PostgreSQLContainer): DataSource = DriverManagerDataSource(postgres.jdbcUrl, postgres.username, postgres.password)
 
-fun databaseArguments(postgres: PostgreSQLContainer): Array<String> {
-    return arrayOf(
+fun databaseArguments(postgres: PostgreSQLContainer): Array<String> =
+    arrayOf(
         "--spring.r2dbc.url=r2dbc:${postgres.jdbcUrl.removePrefix("jdbc:")}",
         "--spring.r2dbc.username=${postgres.username}",
         "--spring.r2dbc.password=${postgres.password}",
@@ -27,11 +25,12 @@ fun databaseArguments(postgres: PostgreSQLContainer): Array<String> {
         "--spring.liquibase.user=${postgres.username}",
         "--spring.liquibase.password=${postgres.password}",
     )
-}
 
 fun startCatalog(postgres: PostgreSQLContainer): ConfigurableApplicationContext =
     SpringApplicationBuilder(CatalogApplication::class.java, IsolatedNetty::class.java).registerShutdownHook(false).run(
-        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=0",
+        *databaseArguments(postgres),
+        "--server.port=0",
+        "--catalog.grpc.port=0",
     )
 
 fun startOrdering(
@@ -41,7 +40,11 @@ fun startOrdering(
     kafkaEnabled: Boolean = false,
 ): ConfigurableApplicationContext =
     SpringApplicationBuilder(OrderingApplication::class.java, IsolatedNetty::class.java).registerShutdownHook(false).run(
-        *databaseArguments(postgres), "--server.port=0", "--catalog.grpc.port=$grpcPort", "--app.kafka.enabled=$kafkaEnabled", *options,
+        *databaseArguments(postgres),
+        "--server.port=0",
+        "--catalog.grpc.port=$grpcPort",
+        "--app.kafka.enabled=$kafkaEnabled",
+        *options,
     )
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -50,14 +53,18 @@ class IsolatedNetty {
     fun reactorResources() = ReactorResourceFactory().apply { setUseGlobalResources(false) }
 }
 
-class TestBackend(postgres: PostgreSQLContainer, catalogPostgres: PostgreSQLContainer = postgres) : AutoCloseable {
+class TestBackend(
+    postgres: PostgreSQLContainer,
+    catalogPostgres: PostgreSQLContainer = postgres,
+) : AutoCloseable {
     private val catalog = startCatalog(catalogPostgres)
-    private val ordering = try {
-        startOrdering(postgres, catalog.getBean(Server::class.java).port)
-    } catch (failure: Exception) {
-        catalog.close()
-        throw failure
-    }
+    private val ordering =
+        try {
+            startOrdering(postgres, catalog.getBean(Server::class.java).port)
+        } catch (failure: Exception) {
+            catalog.close()
+            throw failure
+        }
 
     fun uri(path: String): URI {
         val target = if (path.startsWith("/api/v1/categories") || path.startsWith("/api/v1/products")) catalog else ordering
