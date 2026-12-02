@@ -12,6 +12,7 @@ import org.springframework.context.ApplicationListener
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.event.ContextClosedEvent
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.kafka.core.KafkaTemplate
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -66,6 +67,16 @@ class OrderFlowTest {
                 "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                 kafkaEnabled = true,
             ).use { ordering ->
+                // Messages that can never be recorded must be skipped, not block the events after them.
+                val kafkaTemplate = ordering.getBean(KafkaTemplate::class.java) as KafkaTemplate<String, String>
+                for (broken in listOf(
+                    "not json",
+                    historyEvent(UUID.randomUUID(), version = 2),
+                    historyEvent(UUID.randomUUID(), version = 1),
+                )) {
+                    kafkaTemplate.send("order-history.v1", broken).get()
+                }
+
                 val product = read(send(catalog, "GET", "/api/v1/products"), 200).single { it["id"].asString() == AVAILABLE }
                 val created = send(ordering, "POST", "/api/v1/orders", orderBody(AVAILABLE))
                 val order = read(created, 201)
@@ -218,6 +229,11 @@ class OrderFlowTest {
     private fun count(table: String) = jdbc.queryForObject("SELECT count(*) FROM $table", Int::class.java)!!
 
     private fun orderBody(product: String) = """{"items":[{"productId":"$product","quantity":2}]}"""
+
+    private fun historyEvent(
+        orderId: UUID,
+        version: Int,
+    ) = """{"orderId":"$orderId","status":"CREATED","eventId":"${UUID.randomUUID()}","occurredAt":"2026-01-01T00:00:00Z","version":$version}"""
 
     private fun eventually(
         timeout: Duration = Duration.ofSeconds(30),

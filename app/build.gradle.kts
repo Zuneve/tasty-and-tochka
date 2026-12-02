@@ -32,6 +32,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-kafka")
+    testImplementation("org.springframework.kafka:spring-kafka")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     testImplementation(project(":catalog"))

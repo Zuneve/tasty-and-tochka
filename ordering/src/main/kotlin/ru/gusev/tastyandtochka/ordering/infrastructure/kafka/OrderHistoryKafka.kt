@@ -19,11 +19,13 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.SmartLifecycle
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.FixedBackOff
 import ru.gusev.tastyandtochka.ordering.infrastructure.persistence.PostgresOrderEventStore
+import tools.jackson.core.JacksonException
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = ["app.kafka.enabled"], havingValue = "true", matchIfMissing = true)
@@ -84,6 +86,15 @@ class OrderHistoryKafka(
         runBlocking { withTimeout(3000) { store.record(payload).awaitSingleOrNull() } }
     }
 
+    // Retry temporary failures (e.g. the DB is down) until they pass, so no history is lost.
+    // A message that can never be recorded is logged and skipped instead of blocking the partition.
     @Bean
-    fun historyErrorHandler() = DefaultErrorHandler(FixedBackOff(1000, FixedBackOff.UNLIMITED_ATTEMPTS))
+    fun historyErrorHandler() =
+        DefaultErrorHandler(FixedBackOff(1000, FixedBackOff.UNLIMITED_ATTEMPTS)).apply {
+            addNotRetryableExceptions(
+                JacksonException::class.java, // not valid event JSON
+                IllegalArgumentException::class.java, // unsupported event version
+                DataIntegrityViolationException::class.java, // event for an unknown order
+            )
+        }
 }
