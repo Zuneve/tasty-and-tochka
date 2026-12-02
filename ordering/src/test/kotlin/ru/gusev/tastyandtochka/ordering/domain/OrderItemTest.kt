@@ -46,6 +46,9 @@ class OrderItemTest {
         assertThrows(ArithmeticException::class.java) { item(price = Long.MAX_VALUE, quantity = 2) }
     }
 
-    private fun item(name: String = "Burger", price: Long = 19900, quantity: Int = 1) =
-        OrderItem(UUID.randomUUID(), name, price, quantity)
+    private fun item(
+        name: String = "Burger",
+        price: Long = 19900,
+        quantity: Int = 1,
+    ) = OrderItem(UUID.randomUUID(), name, price, quantity)
 }

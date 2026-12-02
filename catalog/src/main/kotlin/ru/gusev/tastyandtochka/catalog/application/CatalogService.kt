@@ -2,23 +2,21 @@ package ru.gusev.tastyandtochka.catalog.application
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.catalog.api.CatalogQuery
 import ru.gusev.tastyandtochka.catalog.api.ProductForOrder
 import ru.gusev.tastyandtochka.catalog.domain.Category
 import ru.gusev.tastyandtochka.catalog.domain.Product
-import reactor.core.publisher.Mono
 import java.util.UUID
 
 @Service
 @Transactional(readOnly = true)
-class CatalogService(private val repository: CatalogRepository) : CatalogQuery {
-    fun listCategories(): Mono<List<Category>> {
-        return repository.findCategories()
-    }
+class CatalogService(
+    private val repository: CatalogRepository,
+) : CatalogQuery {
+    fun listCategories(): Mono<List<Category>> = repository.findCategories()
 
-    fun listProducts(categoryId: UUID?): Mono<List<Product>> {
-        return repository.findProductsByCategoryId(categoryId)
-    }
+    fun listProducts(categoryId: UUID?): Mono<List<Product>> = repository.findProductsByCategoryId(categoryId)
 
     override fun findProducts(ids: Set<UUID>): Mono<List<ProductForOrder>> {
         if (ids.isEmpty()) {

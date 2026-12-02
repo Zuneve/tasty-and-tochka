@@ -20,11 +20,12 @@ data class ProductResponse(
 
 fun Category.toResponse() = CategoryResponse(id = id, name = name)
 
-fun Product.toResponse() = ProductResponse(
-    id = id,
-    categoryId = categoryId,
-    name = name,
-    description = description,
-    priceInKopecks = priceInKopecks,
-    available = available,
-)
+fun Product.toResponse() =
+    ProductResponse(
+        id = id,
+        categoryId = categoryId,
+        name = name,
+        description = description,
+        priceInKopecks = priceInKopecks,
+        available = available,
+    )

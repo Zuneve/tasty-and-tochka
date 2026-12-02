@@ -1,8 +1,11 @@
 plugins {
     kotlin("jvm")
     kotlin("plugin.spring")
-    id("org.springframework.boot")
     id("io.spring.dependency-management")
+}
+
+dependencyManagement {
+    imports { mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES) }
 }
 
 java {
@@ -25,12 +28,16 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-validation-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webflux-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-kafka")
+    testImplementation("org.springframework.kafka:spring-kafka")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-    implementation(project(":catalog"))
-    implementation(project(":ordering"))
+    testImplementation(project(":catalog"))
+    testImplementation(project(":ordering"))
+    testImplementation(project(":contracts"))
 }
 
 kotlin {
@@ -41,8 +48,4 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-}
-
-tasks.bootJar {
-    archiveFileName.set("app.jar")
 }

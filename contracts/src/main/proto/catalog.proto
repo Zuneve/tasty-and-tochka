@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package tasty.catalog.v1;
+option java_package = "ru.gusev.tastyandtochka.contracts.catalog.v1";
+option java_multiple_files = true;
+
+service Catalog {
+  rpc GetProductsForOrder(GetProductsRequest) returns (GetProductsResponse);
+}
+
+message GetProductsRequest {
+  repeated string product_ids = 1;
+}
+
+message GetProductsResponse {
+  repeated ProductSnapshot products = 1;
+}
+
+message ProductSnapshot {
+  string id = 1;
+  string name = 2;
+  int64 price_in_kopecks = 3;
+  bool available = 4;
+}
