@@ -8,8 +8,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.jdbc.core.JdbcTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -35,7 +33,7 @@ class OrderStatusApiTest {
         val postgres = PostgreSQLContainer("postgres:17")
     }
 
-    private lateinit var context: ConfigurableApplicationContext
+    private lateinit var context: TestBackend
     private val client = HttpClient.newHttpClient()
     private val json = JsonMapper()
 
@@ -82,16 +80,19 @@ class OrderStatusApiTest {
         val selected = menu.filter { it["available"].asBoolean() }.take(2)
         assertEquals(2, selected.size)
         assertTrue(selected.all { it["categoryId"].asString() == categoryId })
-        val requestedItems = selected.mapIndexed { index, product ->
-            mapOf("productId" to product["id"].asString(), "quantity" to index + 1)
-        }
-        val response = client.send(
-            HttpRequest.newBuilder(uri("/api/v1/orders"))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(mapOf("items" to requestedItems))))
-                .build(),
-            HttpResponse.BodyHandlers.ofString(),
-        )
+        val requestedItems =
+            selected.mapIndexed { index, product ->
+                mapOf("productId" to product["id"].asString(), "quantity" to index + 1)
+            }
+        val response =
+            client.send(
+                HttpRequest
+                    .newBuilder(uri("/api/v1/orders"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(mapOf("items" to requestedItems))))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
         val created = body(response, 201)
         val id = created["id"].asString()
         assertEquals("/api/v1/orders/$id", response.headers().firstValue("Location").orElseThrow())
@@ -164,18 +165,20 @@ class OrderStatusApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = [
-        "{}",
-        "{",
-        """{"status":null,"expectedStatus":"CREATED"}""",
-        """{"status":"UNKNOWN","expectedStatus":"CREATED"}""",
-        """{"expectedStatus":"CREATED"}""",
-        """{"status":"PREPARING"}""",
-        """{"status":"PREPARING","expectedStatus":null}""",
-        """{"status":"PREPARING","expectedStatus":"UNKNOWN"}""",
-        """{"status":"PREPARING","expectedStatus":{}}""",
-        """{"status":"PREPARING","version":0}""",
-    ])
+    @ValueSource(
+        strings = [
+            "{}",
+            "{",
+            """{"status":null,"expectedStatus":"CREATED"}""",
+            """{"status":"UNKNOWN","expectedStatus":"CREATED"}""",
+            """{"expectedStatus":"CREATED"}""",
+            """{"status":"PREPARING"}""",
+            """{"status":"PREPARING","expectedStatus":null}""",
+            """{"status":"PREPARING","expectedStatus":"UNKNOWN"}""",
+            """{"status":"PREPARING","expectedStatus":{}}""",
+            """{"status":"PREPARING","version":0}""",
+        ],
+    )
     fun `rejects invalid status requests without changing the order`(request: String) {
         val original = createOrder()
         val id = original["id"].asString()
@@ -197,23 +200,25 @@ class OrderStatusApiTest {
         val original = createOrder()
         val id = original["id"].asString()
         Executors.newFixedThreadPool(2).use { executor ->
-            val pending = testDataSource(postgres).connection.use { blocker ->
-                blocker.autoCommit = false
-                try {
-                    // Hold only the writes: both HTTP requests can read CREATED before either updates it.
-                    blocker.prepareStatement("SELECT id FROM orders WHERE id = ? FOR UPDATE").use { statement ->
-                        statement.setObject(1, UUID.fromString(id))
-                        statement.executeQuery().use { assertTrue(it.next()) }
+            val pending =
+                testDataSource(postgres).connection.use { blocker ->
+                    blocker.autoCommit = false
+                    try {
+                        // Hold only the writes: both HTTP requests can read CREATED before either updates it.
+                        blocker.prepareStatement("SELECT id FROM orders WHERE id = ? FOR UPDATE").use { statement ->
+                            statement.setObject(1, UUID.fromString(id))
+                            statement.executeQuery().use { assertTrue(it.next()) }
+                        }
+                        val requests =
+                            listOf("PREPARING", competingStatus).map { status ->
+                                executor.submit<HttpResponse<String>> { changeStatus(id, status, "CREATED") }
+                            }
+                        awaitBlockedUpdates()
+                        requests
+                    } finally {
+                        blocker.rollback()
                     }
-                    val requests = listOf("PREPARING", competingStatus).map { status ->
-                        executor.submit<HttpResponse<String>> { changeStatus(id, status, "CREATED") }
-                    }
-                    awaitBlockedUpdates()
-                    requests
-                } finally {
-                    blocker.rollback()
                 }
-            }
             val responses = pending.map { it.get(10, TimeUnit.SECONDS) }
 
             assertEquals(listOf(200, 409), responses.map { it.statusCode() }.sorted())
@@ -230,63 +235,75 @@ class OrderStatusApiTest {
     private fun awaitBlockedUpdates() {
         val deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos()
         while (System.nanoTime() < deadline) {
-            val blocked = jdbc.queryForObject(
-                """
-                SELECT count(*) FROM pg_stat_activity
-                WHERE datname = current_database() AND wait_event_type = 'Lock' AND upper(query) LIKE 'UPDATE%ORDERS%SET%'
-                """.trimIndent(),
-                Int::class.java,
-            )!!
+            val blocked =
+                jdbc.queryForObject(
+                    """
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND upper(query) LIKE 'UPDATE%ORDERS%SET%'
+                    """.trimIndent(),
+                    Int::class.java,
+                )!!
             if (blocked == 2) return
             LockSupport.parkNanos(Duration.ofMillis(10).toNanos())
         }
         throw AssertionError("Both status requests must reach the conditional UPDATE before the lock is released")
     }
 
-    private fun startApplication(): ConfigurableApplicationContext =
-        SpringApplicationBuilder(TastyAndTochkaApplication::class.java).run(
-            *databaseArguments(postgres),
-            "--server.port=0",
+    private fun startApplication() = TestBackend(postgres)
+
+    private fun createOrder(): JsonNode =
+        body(
+            client.send(
+                HttpRequest
+                    .newBuilder(uri("/api/v1/orders"))
+                    .header("Content-Type", "application/json")
+                    .POST(
+                        HttpRequest.BodyPublishers.ofString(
+                            """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":2}]}""",
+                        ),
+                    ).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            ),
+            201,
         )
 
-    private fun createOrder(): JsonNode = body(
+    private fun getOrder(id: String): JsonNode =
+        body(
+            client.send(HttpRequest.newBuilder(uri("/api/v1/orders/$id")).GET().build(), HttpResponse.BodyHandlers.ofString()),
+            200,
+        )
+
+    private fun getJson(path: String): JsonNode =
+        body(
+            client.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString()),
+            200,
+        )
+
+    private fun changeStatus(
+        id: String,
+        status: String,
+        expectedStatus: String,
+    ): HttpResponse<String> = patch(id, """{"status":"$status","expectedStatus":"$expectedStatus"}""")
+
+    private fun patch(
+        id: String,
+        body: String,
+    ): HttpResponse<String> =
         client.send(
-            HttpRequest.newBuilder(uri("/api/v1/orders"))
+            HttpRequest
+                .newBuilder(uri("/api/v1/orders/$id/status"))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(
-                    """{"items":[{"productId":"20000000-0000-0000-0000-000000000001","quantity":2}]}""",
-                ))
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body))
                 .build(),
             HttpResponse.BodyHandlers.ofString(),
-        ),
-        201,
-    )
+        )
 
-    private fun getOrder(id: String): JsonNode = body(
-        client.send(HttpRequest.newBuilder(uri("/api/v1/orders/$id")).GET().build(), HttpResponse.BodyHandlers.ofString()),
-        200,
-    )
+    private fun uri(path: String): URI = context.uri(path)
 
-    private fun getJson(path: String): JsonNode = body(
-        client.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString()),
-        200,
-    )
-
-    private fun changeStatus(id: String, status: String, expectedStatus: String): HttpResponse<String> =
-        patch(id, """{"status":"$status","expectedStatus":"$expectedStatus"}""")
-
-    private fun patch(id: String, body: String): HttpResponse<String> = client.send(
-        HttpRequest.newBuilder(uri("/api/v1/orders/$id/status"))
-            .header("Content-Type", "application/json")
-            .method("PATCH", HttpRequest.BodyPublishers.ofString(body))
-            .build(),
-        HttpResponse.BodyHandlers.ofString(),
-    )
-
-    private fun uri(path: String): URI =
-        URI.create("http://localhost:${context.environment.getRequiredProperty("local.server.port")}$path")
-
-    private fun body(response: HttpResponse<String>, expectedStatus: Int): JsonNode {
+    private fun body(
+        response: HttpResponse<String>,
+        expectedStatus: Int,
+    ): JsonNode {
         assertEquals(expectedStatus, response.statusCode(), response.body())
         return json.readTree(response.body())
     }

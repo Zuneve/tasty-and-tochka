@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/catalog/001-create-catalog.sql
+  - include:
+      file: db/changelog/catalog/002-seed-menu.sql

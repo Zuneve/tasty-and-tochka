@@ -15,7 +15,9 @@ class OrderOperationLogger {
     fun created(event: OrderCreatedEvent) {
         logger.info(
             "Order created orderId={} itemCount={} totalPriceInKopecks={}",
-            event.orderId, event.itemCount, event.totalPriceInKopecks,
+            event.orderId,
+            event.itemCount,
+            event.totalPriceInKopecks,
         )
     }
 
@@ -23,7 +25,9 @@ class OrderOperationLogger {
     fun statusChanged(event: OrderStatusChangedEvent) {
         logger.info(
             "Order status changed orderId={} from={} to={}",
-            event.orderId, event.previousStatus, event.status,
+            event.orderId,
+            event.previousStatus,
+            event.status,
         )
     }
 }

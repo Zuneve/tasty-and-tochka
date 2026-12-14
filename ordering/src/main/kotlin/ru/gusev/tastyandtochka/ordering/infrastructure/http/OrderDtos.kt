@@ -50,13 +50,15 @@ data class OrderItemResponse(
 fun Order.toResponse(): OrderResponse {
     val responseItems = ArrayList<OrderItemResponse>(items.size)
     for (item in items) {
-        responseItems.add(OrderItemResponse(
-            productId = item.productId,
-            productName = item.productName,
-            unitPriceInKopecks = item.unitPriceInKopecks,
-            quantity = item.quantity,
-            totalPriceInKopecks = item.totalPriceInKopecks,
-        ))
+        responseItems.add(
+            OrderItemResponse(
+                productId = item.productId,
+                productName = item.productName,
+                unitPriceInKopecks = item.unitPriceInKopecks,
+                quantity = item.quantity,
+                totalPriceInKopecks = item.totalPriceInKopecks,
+            ),
+        )
     }
     return OrderResponse(id, status.name, createdAt, totalPriceInKopecks, responseItems)
 }
