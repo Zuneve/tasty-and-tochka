@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ServerWebExchange
-import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
 import ru.gusev.tastyandtochka.ordering.application.ChangeOrderStatusCommand
 import ru.gusev.tastyandtochka.ordering.application.CreateOrderCommand
@@ -44,25 +43,25 @@ class OrderController(
     }
 
     @GetMapping("/{id}")
-    fun get(
+    suspend fun get(
         @PathVariable(name = "id") id: UUID,
-    ): Mono<OrderResponse> = service.get(id).map { order -> order.toResponse() }
+    ): OrderResponse = service.get(id).toResponse()
 
     @GetMapping("/{id}/history")
-    fun history(
+    suspend fun history(
         @PathVariable(name = "id") id: UUID,
-    ): Mono<List<OrderHistoryEvent>> = service.history(id)
+    ): List<OrderHistoryEvent> = service.history(id)
 
     @PatchMapping("/{id}/status")
-    fun changeStatus(
+    suspend fun changeStatus(
         @PathVariable(name = "id") id: UUID,
         @Valid @RequestBody request: ChangeOrderStatusRequest,
-    ): Mono<OrderResponse> {
+    ): OrderResponse {
         val expectedStatus = request.expectedStatus
         if (expectedStatus == null) {
             throw InvalidOrderException("Expected order status is required")
         }
         val command = ChangeOrderStatusCommand(request.status, expectedStatus)
-        return service.changeStatus(id, command).map { order -> order.toResponse() }
+        return service.changeStatus(id, command).toResponse()
     }
 }

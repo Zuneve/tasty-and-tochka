@@ -1,14 +1,13 @@
 package ru.gusev.tastyandtochka.ordering.application
 
-import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.ordering.domain.OrderStatus
 import java.time.Instant
 import java.util.UUID
 
 interface OrderEventStore {
-    fun append(event: OrderHistoryEvent): Mono<Void>
+    suspend fun append(event: OrderHistoryEvent)
 
-    fun history(orderId: UUID): Mono<List<OrderHistoryEvent>>
+    suspend fun history(orderId: UUID): List<OrderHistoryEvent>
 }
 
 data class OrderHistoryEvent(

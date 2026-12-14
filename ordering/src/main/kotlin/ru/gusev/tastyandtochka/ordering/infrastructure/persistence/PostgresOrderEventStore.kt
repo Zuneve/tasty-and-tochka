@@ -1,6 +1,8 @@
 package ru.gusev.tastyandtochka.ordering.infrastructure.persistence
 
+import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.r2dbc.core.DatabaseClient
+import org.springframework.r2dbc.core.awaitRowsUpdated
 import org.springframework.stereotype.Repository
 import ru.gusev.tastyandtochka.ordering.application.OrderEventStore
 import ru.gusev.tastyandtochka.ordering.application.OrderHistoryEvent
@@ -12,24 +14,28 @@ class PostgresOrderEventStore(
     private val db: DatabaseClient,
     private val json: JsonMapper,
 ) : OrderEventStore {
-    override fun append(event: OrderHistoryEvent) =
+    override suspend fun append(event: OrderHistoryEvent) {
         db
             .sql("INSERT INTO order_outbox (order_id, payload) VALUES (:orderId, :payload)")
             .bind("orderId", event.orderId)
             .bind("payload", json.writeValueAsString(event))
             .fetch()
-            .rowsUpdated()
-            .then()
+            .awaitRowsUpdated()
+    }
 
-    override fun history(orderId: UUID) =
-        db
-            .sql("SELECT payload FROM order_history WHERE order_id = :orderId ORDER BY sequence")
-            .bind("orderId", orderId)
-            .map { row -> decode(row.get("payload", String::class.java)!!) }
-            .all()
-            .collectList()
+    override suspend fun history(orderId: UUID): List<OrderHistoryEvent> {
+        val payloads =
+            db
+                .sql("SELECT payload FROM order_history WHERE order_id = :orderId ORDER BY sequence")
+                .bind("orderId", orderId)
+                .mapValue(String::class.java)
+                .all()
+                .collectList()
+                .awaitSingle()
+        return payloads.map { payload -> decode(payload) }
+    }
 
-    internal fun pending() =
+    internal suspend fun pending(): List<PendingEvent> =
         db
             .sql("SELECT sequence, order_id, payload FROM order_outbox ORDER BY sequence LIMIT 20")
             .map { row ->
@@ -40,27 +46,27 @@ class PostgresOrderEventStore(
                 )
             }.all()
             .collectList()
+            .awaitSingle()
 
-    internal fun sent(sequence: Long) =
+    internal suspend fun sent(sequence: Long) {
         db
             .sql("DELETE FROM order_outbox WHERE sequence = :sequence")
             .bind("sequence", sequence)
             .fetch()
-            .rowsUpdated()
-            .then()
+            .awaitRowsUpdated()
+    }
 
-    internal fun record(payload: String) =
-        decode(payload).let { event ->
-            require(event.version == 1) { "Unsupported order event version: ${event.version}" }
-            db
-                .sql("INSERT INTO order_history (event_id, order_id, payload) VALUES (:eventId, :orderId, :payload) ON CONFLICT (event_id) DO NOTHING")
-                .bind("eventId", event.eventId)
-                .bind("orderId", event.orderId)
-                .bind("payload", payload)
-                .fetch()
-                .rowsUpdated()
-                .then()
-        }
+    internal suspend fun record(payload: String) {
+        val event = decode(payload)
+        require(event.version == 1) { "Unsupported order event version: ${event.version}" }
+        db
+            .sql("INSERT INTO order_history (event_id, order_id, payload) VALUES (:eventId, :orderId, :payload) ON CONFLICT (event_id) DO NOTHING")
+            .bind("eventId", event.eventId)
+            .bind("orderId", event.orderId)
+            .bind("payload", payload)
+            .fetch()
+            .awaitRowsUpdated()
+    }
 
     private fun decode(payload: String): OrderHistoryEvent = json.readValue(payload, OrderHistoryEvent::class.java)
 }

@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.DriverManager
+import java.util.UUID
 import javax.sql.DataSource
 
 @Testcontainers
@@ -91,46 +92,57 @@ class TastyAndTochkaApplicationTests {
     }
 
     private fun verifyConstraintsAndStatus(jdbc: JdbcTemplate) {
-        val orderId = "30000000-0000-0000-0000-000000000001"
-        val productId = "20000000-0000-0000-0000-000000000002"
-        jdbc.update("INSERT INTO orders (id, total_price_in_kopecks) VALUES ('$orderId', 19900)")
-        jdbc.update(
-            """
-            INSERT INTO order_items (order_id, product_id, product_name, unit_price_in_kopecks, quantity)
-            VALUES ('$orderId', '$productId', 'Двойной чизбургер', 19900, 1)
-            """.trimIndent(),
-        )
+        val orderId = UUID.fromString("30000000-0000-0000-0000-000000000001")
+        val productId = UUID.fromString("20000000-0000-0000-0000-000000000002")
+        jdbc.update("INSERT INTO orders (id, total_price_in_kopecks) VALUES (?, 19900)", orderId)
+        insertOrderItem(jdbc, orderId, productId)
         assertEquals("CREATED", jdbc.queryForObject("SELECT status FROM orders", String::class.java))
 
         // A stale status must not overwrite an order that another request has changed.
-        val update = "UPDATE orders SET status = ? WHERE id = '$orderId' AND status = 'CREATED'"
-        assertEquals(1, jdbc.update(update, "PREPARING"))
-        assertEquals(0, jdbc.update(update, "CANCELLED"))
+        val update = "UPDATE orders SET status = ? WHERE id = ? AND status = 'CREATED'"
+        assertEquals(1, jdbc.update(update, "PREPARING", orderId))
+        assertEquals(0, jdbc.update(update, "CANCELLED", orderId))
         assertEquals("PREPARING", jdbc.queryForObject("SELECT status FROM orders", String::class.java))
 
-        val rejectedStatements =
-            listOf(
-                "UPDATE categories SET name = E' \\t\\n'",
-                "UPDATE products SET name = '' WHERE id = '$productId'",
-                "UPDATE products SET price_in_kopecks = -1 WHERE id = '$productId'",
-                "UPDATE products SET category_id = '00000000-0000-0000-0000-000000000000' WHERE id = '$productId'",
-                "UPDATE orders SET status = 'UNKNOWN' WHERE id = '$orderId'",
-                "UPDATE orders SET total_price_in_kopecks = -1 WHERE id = '$orderId'",
-                "UPDATE order_items SET quantity = 0 WHERE order_id = '$orderId'",
-                "UPDATE order_items SET quantity = 100 WHERE order_id = '$orderId'",
-                "UPDATE order_items SET unit_price_in_kopecks = -1 WHERE order_id = '$orderId'",
-                "UPDATE order_items SET product_name = ' ' WHERE order_id = '$orderId'",
-                "UPDATE order_items SET order_id = '00000000-0000-0000-0000-000000000000' WHERE order_id = '$orderId'",
-                "UPDATE order_items SET product_id = '00000000-0000-0000-0000-000000000000' WHERE order_id = '$orderId'",
-                """
-                INSERT INTO order_items (order_id, product_id, product_name, unit_price_in_kopecks, quantity)
-                VALUES ('$orderId', '$productId', 'Повторный товар', 19900, 1)
-                """.trimIndent(),
-                "DELETE FROM products WHERE id = '$productId'",
-            )
-        for (sql in rejectedStatements) {
-            assertThrows(DataIntegrityViolationException::class.java, { jdbc.update(sql) }, sql)
-        }
+        val missingId = UUID(0L, 0L)
+        assertRejected(jdbc, "UPDATE categories SET name = ?", " \t\n")
+        assertRejected(jdbc, "UPDATE products SET name = '' WHERE id = ?", productId)
+        assertRejected(jdbc, "UPDATE products SET price_in_kopecks = -1 WHERE id = ?", productId)
+        assertRejected(jdbc, "UPDATE products SET category_id = ? WHERE id = ?", missingId, productId)
+
+        assertRejected(jdbc, "UPDATE orders SET status = 'UNKNOWN' WHERE id = ?", orderId)
+        assertRejected(jdbc, "UPDATE orders SET total_price_in_kopecks = -1 WHERE id = ?", orderId)
+        assertRejected(jdbc, "UPDATE order_items SET quantity = 0 WHERE order_id = ?", orderId)
+        assertRejected(jdbc, "UPDATE order_items SET quantity = 100 WHERE order_id = ?", orderId)
+        assertRejected(jdbc, "UPDATE order_items SET unit_price_in_kopecks = -1 WHERE order_id = ?", orderId)
+        assertRejected(jdbc, "UPDATE order_items SET product_name = ' ' WHERE order_id = ?", orderId)
+        assertRejected(jdbc, "UPDATE order_items SET order_id = ? WHERE order_id = ?", missingId, orderId)
+        assertRejected(jdbc, "UPDATE order_items SET product_id = ? WHERE order_id = ?", missingId, orderId)
+        assertThrows(DataIntegrityViolationException::class.java, { insertOrderItem(jdbc, orderId, productId) }, "duplicate product")
+        assertRejected(jdbc, "DELETE FROM products WHERE id = ?", productId)
+    }
+
+    private fun insertOrderItem(
+        jdbc: JdbcTemplate,
+        orderId: UUID,
+        productId: UUID,
+    ) {
+        jdbc.update(
+            """
+            INSERT INTO order_items (order_id, product_id, product_name, unit_price_in_kopecks, quantity)
+            VALUES (?, ?, 'Двойной чизбургер', 19900, 1)
+            """.trimIndent(),
+            orderId,
+            productId,
+        )
+    }
+
+    private fun assertRejected(
+        jdbc: JdbcTemplate,
+        sql: String,
+        vararg parameters: Any,
+    ) {
+        assertThrows(DataIntegrityViolationException::class.java, { jdbc.update(sql, *parameters) }, sql)
     }
 
     private fun count(

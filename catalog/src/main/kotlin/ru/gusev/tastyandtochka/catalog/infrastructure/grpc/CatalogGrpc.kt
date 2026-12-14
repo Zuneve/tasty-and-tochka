@@ -7,7 +7,10 @@ import io.grpc.ServerCall
 import io.grpc.Status
 import io.grpc.kotlin.CoroutineContextServerInterceptor
 import kotlinx.coroutines.CoroutineName
-import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.SmartLifecycle
@@ -21,6 +24,7 @@ import ru.gusev.tastyandtochka.contracts.catalog.v1.ProductSnapshot
 import ru.gusev.tastyandtochka.contracts.catalog.v1.grpcRequestIdKey
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.coroutineContext
 
@@ -58,7 +62,10 @@ private object RequestIdInterceptor : CoroutineContextServerInterceptor() {
     override fun coroutineContext(
         call: ServerCall<*, *>,
         headers: Metadata,
-    ) = headers.get(grpcRequestIdKey)?.let(::CoroutineName) ?: EmptyCoroutineContext
+    ): CoroutineContext {
+        val requestId = headers.get(grpcRequestIdKey) ?: return EmptyCoroutineContext
+        return CoroutineName(requestId)
+    }
 }
 
 private class CatalogRpc(
@@ -75,16 +82,29 @@ private class CatalogRpc(
             } catch (_: IllegalArgumentException) {
                 throw Status.INVALID_ARGUMENT.withDescription("Expected at most 100 product UUIDs").asException()
             }
+        val foundProducts = catalog.findProducts(ids)
         val products =
-            catalog.findProducts(ids).awaitSingle().map { product ->
-                ProductSnapshot
-                    .newBuilder()
-                    .setId(product.id.toString())
-                    .setName(product.name)
-                    .setPriceInKopecks(product.priceInKopecks)
-                    .setAvailable(product.available)
-                    .build()
+            coroutineScope {
+                val snapshots =
+                    foundProducts.map { product ->
+                        async(Dispatchers.Default) {
+                            ProductSnapshot
+                                .newBuilder()
+                                .setId(product.id.toString())
+                                .setName(product.name)
+                                .setPriceInKopecks(product.priceInKopecks)
+                                .setAvailable(product.available)
+                                .build()
+                        }
+                    }
+                snapshots.awaitAll()
             }
-        return GetProductsResponse.newBuilder().addAllProducts(products).build()
+        val foundIds = foundProducts.mapTo(HashSet()) { product -> product.id }
+        val missingIds = (ids - foundIds).map(UUID::toString)
+        return GetProductsResponse
+            .newBuilder()
+            .addAllProducts(products)
+            .addAllMissingProductIds(missingIds)
+            .build()
     }
 }

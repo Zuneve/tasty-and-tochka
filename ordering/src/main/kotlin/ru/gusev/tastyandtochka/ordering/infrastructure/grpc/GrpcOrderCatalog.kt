@@ -19,6 +19,7 @@ import ru.gusev.tastyandtochka.contracts.catalog.v1.GetProductsResponse
 import ru.gusev.tastyandtochka.contracts.catalog.v1.grpcRequestIdKey
 import ru.gusev.tastyandtochka.ordering.api.CatalogTimeoutException
 import ru.gusev.tastyandtochka.ordering.api.CatalogUnavailableException
+import ru.gusev.tastyandtochka.ordering.api.ProductsNotFoundException
 import ru.gusev.tastyandtochka.ordering.application.OrderCatalog
 import ru.gusev.tastyandtochka.ordering.application.ProductForOrder
 import java.util.UUID
@@ -67,6 +68,9 @@ class GrpcOrderCatalog(
                     else -> failure
                 }
             }
+        if (response.missingProductIdsCount > 0) {
+            throw ProductsNotFoundException(response.missingProductIdsList.mapTo(HashSet(), UUID::fromString))
+        }
         return response.productsList.map { product ->
             ProductForOrder(UUID.fromString(product.id), product.name, product.priceInKopecks, product.available)
         }

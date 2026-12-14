@@ -2,7 +2,6 @@ package ru.gusev.tastyandtochka.catalog.application
 
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.catalog.api.CatalogQuery
 import ru.gusev.tastyandtochka.catalog.api.ProductForOrder
 import ru.gusev.tastyandtochka.catalog.domain.Category
@@ -14,20 +13,12 @@ import java.util.UUID
 class CatalogService(
     private val repository: CatalogRepository,
 ) : CatalogQuery {
-    fun listCategories(): Mono<List<Category>> = repository.findCategories()
+    suspend fun listCategories(): List<Category> = repository.findCategories()
 
-    fun listProducts(categoryId: UUID?): Mono<List<Product>> = repository.findProductsByCategoryId(categoryId)
+    suspend fun listProducts(categoryId: UUID?): List<Product> = repository.findProductsByCategoryId(categoryId)
 
-    override fun findProducts(ids: Set<UUID>): Mono<List<ProductForOrder>> {
-        if (ids.isEmpty()) {
-            return Mono.just(emptyList())
+    override suspend fun findProducts(ids: Set<UUID>): List<ProductForOrder> =
+        repository.findProductsByIds(ids).map { product ->
+            ProductForOrder(product.id, product.name, product.priceInKopecks, product.available)
         }
-        return repository.findProductsByIds(ids).map { products ->
-            val result = ArrayList<ProductForOrder>(products.size)
-            for (product in products) {
-                result.add(ProductForOrder(product.id, product.name, product.priceInKopecks, product.available))
-            }
-            result
-        }
-    }
 }

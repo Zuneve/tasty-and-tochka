@@ -131,7 +131,10 @@ class CatalogApiTest {
         val unavailableId = UUID.fromString("20000000-0000-0000-0000-000000000006")
         val missingId = UUID.fromString("00000000-0000-0000-0000-000000000000")
 
-        val products = productsByGrpc(availableId, unavailableId, missingId)
+        val response = productsByGrpc(availableId, unavailableId, missingId)
+        val products = response.productsList
+
+        assertEquals(listOf(missingId.toString()), response.missingProductIdsList)
 
         assertEquals(setOf(availableId.toString(), unavailableId.toString()), products.map { it.id }.toSet())
         assertEquals(19900L, products.single { it.id == availableId.toString() }.priceInKopecks)
@@ -140,7 +143,9 @@ class CatalogApiTest {
 
     @Test
     fun `public catalog query accepts an empty set`() {
-        assertTrue(productsByGrpc().isEmpty())
+        val response = productsByGrpc()
+        assertTrue(response.productsList.isEmpty())
+        assertTrue(response.missingProductIdsList.isEmpty())
     }
 
     private fun productsByGrpc(vararg ids: UUID) =
@@ -151,7 +156,6 @@ class CatalogApiTest {
                     .newBlockingStub(channel)
                     .withDeadlineAfter(3, TimeUnit.SECONDS)
                     .getProductsForOrder(request)
-                    .productsList
             } finally {
                 channel.shutdownNow()
             }

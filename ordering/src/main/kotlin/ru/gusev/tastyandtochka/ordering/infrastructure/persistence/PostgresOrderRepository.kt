@@ -1,5 +1,7 @@
 package ru.gusev.tastyandtochka.ordering.infrastructure.persistence
 
+import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.data.annotation.Id
 import org.springframework.data.domain.Sort
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate
@@ -8,8 +10,6 @@ import org.springframework.data.relational.core.query.Criteria
 import org.springframework.data.relational.core.query.Query
 import org.springframework.data.relational.core.query.Update
 import org.springframework.stereotype.Repository
-import reactor.core.publisher.Flux
-import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.ordering.application.OrderRepository
 import ru.gusev.tastyandtochka.ordering.domain.Order
 import ru.gusev.tastyandtochka.ordering.domain.OrderItem
@@ -22,36 +22,42 @@ import java.util.UUID
 class PostgresOrderRepository(
     private val template: R2dbcEntityTemplate,
 ) : OrderRepository {
-    override fun save(order: Order): Mono<Void> {
+    override suspend fun save(order: Order) {
         val row = OrderRow(order.id, order.status.name, order.totalPriceInKopecks, order.createdAt.atOffset(ZoneOffset.UTC))
-        val savedItems =
-            Flux.fromIterable(order.items).concatMap { item ->
-                val itemRow = OrderItemRow(order.id, item.productId, item.productName, item.unitPriceInKopecks, item.quantity)
-                template.insert(itemRow)
-            }
-        return template.insert(row).thenMany(savedItems).then()
-    }
+        template.insert(row).awaitSingle()
 
-    override fun findById(id: UUID): Mono<Order> {
-        val orderQuery = Query.query(Criteria.where("id").`is`(id))
-        return template.select(OrderRow::class.java).matching(orderQuery).one().flatMap { row ->
-            val itemsQuery = Query.query(Criteria.where("orderId").`is`(id)).sort(Sort.by("productId"))
-            template.select(OrderItemRow::class.java).matching(itemsQuery).all().collectList().map { itemRows ->
-                val items = ArrayList<OrderItem>(itemRows.size)
-                for (item in itemRows) {
-                    items.add(OrderItem(item.productId, item.productName, item.unitPriceInKopecks, item.quantity))
-                }
-                val order = Order.restore(row.id, items, row.createdAt.toInstant(), OrderStatus.valueOf(row.status))
-                check(order.totalPriceInKopecks == row.totalPriceInKopecks) { "Stored order total does not match its items" }
-                order
-            }
+        for (item in order.items) {
+            val itemRow = OrderItemRow(order.id, item.productId, item.productName, item.unitPriceInKopecks, item.quantity)
+            template.insert(itemRow).awaitSingle()
         }
     }
 
-    override fun updateStatus(
+    override suspend fun findById(id: UUID): Order? {
+        val orderQuery = Query.query(Criteria.where("id").`is`(id))
+        val row =
+            template
+                .select(OrderRow::class.java)
+                .matching(orderQuery)
+                .one()
+                .awaitSingleOrNull() ?: return null
+        val itemsQuery = Query.query(Criteria.where("orderId").`is`(id)).sort(Sort.by("productId"))
+        val itemRows =
+            template
+                .select(OrderItemRow::class.java)
+                .matching(itemsQuery)
+                .all()
+                .collectList()
+                .awaitSingle()
+        val items = itemRows.map { itemRow -> OrderItem(itemRow.productId, itemRow.productName, itemRow.unitPriceInKopecks, itemRow.quantity) }
+        val order = Order.restore(row.id, items, row.createdAt.toInstant(), OrderStatus.valueOf(row.status))
+        check(order.totalPriceInKopecks == row.totalPriceInKopecks) { "Stored order total does not match its items" }
+        return order
+    }
+
+    override suspend fun updateStatus(
         order: Order,
         expectedStatus: OrderStatus,
-    ): Mono<Boolean> {
+    ): Boolean {
         val condition =
             Criteria
                 .where("id")
@@ -60,9 +66,13 @@ class PostgresOrderRepository(
                 .`is`(expectedStatus.name)
         val query = Query.query(condition)
         val update = Update.update("status", order.status.name)
-        return template.update(OrderRow::class.java).matching(query).apply(update).map { updatedRows ->
-            updatedRows == 1L
-        }
+        val updatedRows =
+            template
+                .update(OrderRow::class.java)
+                .matching(query)
+                .apply(update)
+                .awaitSingle()
+        return updatedRows == 1L
     }
 }
 

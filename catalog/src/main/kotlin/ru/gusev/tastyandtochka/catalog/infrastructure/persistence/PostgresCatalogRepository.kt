@@ -1,5 +1,6 @@
 package ru.gusev.tastyandtochka.catalog.infrastructure.persistence
 
+import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.data.annotation.Id
 import org.springframework.data.domain.Sort
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate
@@ -7,7 +8,6 @@ import org.springframework.data.relational.core.mapping.Table
 import org.springframework.data.relational.core.query.Criteria
 import org.springframework.data.relational.core.query.Query
 import org.springframework.stereotype.Repository
-import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.catalog.application.CatalogRepository
 import ru.gusev.tastyandtochka.catalog.domain.Category
 import ru.gusev.tastyandtochka.catalog.domain.Product
@@ -17,18 +17,19 @@ import java.util.UUID
 class PostgresCatalogRepository(
     private val template: R2dbcEntityTemplate,
 ) : CatalogRepository {
-    override fun findCategories(): Mono<List<Category>> {
+    override suspend fun findCategories(): List<Category> {
         val query = Query.empty().sort(Sort.by("name", "id"))
-        return template.select(CategoryRow::class.java).matching(query).all().collectList().map { rows ->
-            val categories = ArrayList<Category>(rows.size)
-            for (row in rows) {
-                categories.add(Category(row.id, row.name))
-            }
-            categories
-        }
+        val rows =
+            template
+                .select(CategoryRow::class.java)
+                .matching(query)
+                .all()
+                .collectList()
+                .awaitSingle()
+        return rows.map { row -> Category(row.id, row.name) }
     }
 
-    override fun findProductsByCategoryId(categoryId: UUID?): Mono<List<Product>> {
+    override suspend fun findProductsByCategoryId(categoryId: UUID?): List<Product> {
         val query =
             if (categoryId == null) {
                 Query.empty()
@@ -38,30 +39,31 @@ class PostgresCatalogRepository(
         return findProducts(query)
     }
 
-    override fun findProductsByIds(ids: Set<UUID>): Mono<List<Product>> {
+    override suspend fun findProductsByIds(ids: Set<UUID>): List<Product> {
         if (ids.isEmpty()) {
-            return Mono.just(emptyList())
+            return emptyList()
         }
         return findProducts(Query.query(Criteria.where("id").`in`(ids)))
     }
 
-    private fun findProducts(query: Query): Mono<List<Product>> {
+    private suspend fun findProducts(query: Query): List<Product> {
         val sortedQuery = query.sort(Sort.by("name", "id"))
-        return template.select(ProductRow::class.java).matching(sortedQuery).all().collectList().map { rows ->
-            val products = ArrayList<Product>(rows.size)
-            for (row in rows) {
-                products.add(
-                    Product(
-                        id = row.id,
-                        categoryId = row.categoryId,
-                        name = row.name,
-                        description = row.description,
-                        priceInKopecks = row.priceInKopecks,
-                        available = row.available,
-                    ),
-                )
-            }
-            products
+        val rows =
+            template
+                .select(ProductRow::class.java)
+                .matching(sortedQuery)
+                .all()
+                .collectList()
+                .awaitSingle()
+        return rows.map { row ->
+            Product(
+                id = row.id,
+                categoryId = row.categoryId,
+                name = row.name,
+                description = row.description,
+                priceInKopecks = row.priceInKopecks,
+                available = row.available,
+            )
         }
     }
 }

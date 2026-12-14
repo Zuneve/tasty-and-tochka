@@ -118,6 +118,24 @@ class OrderFlowTest {
     }
 
     @Test
+    fun `finds missing products when a legacy catalog omits missing product IDs`() {
+        val legacyCatalog = grpc { GetProductsResponse.getDefaultInstance() }
+        try {
+            startOrdering(orderingDb, legacyCatalog.port).use { ordering ->
+                val ordersBefore = count("orders")
+
+                val error = read(send(ordering, "POST", "/api/v1/orders", orderBody(AVAILABLE)), 422)
+
+                assertEquals("PRODUCTS_NOT_FOUND", error["code"].asString())
+                assertEquals(AVAILABLE, error["productIds"].single().asString())
+                assertEquals(ordersBefore, count("orders"))
+            }
+        } finally {
+            legacyCatalog.shutdownNow()
+        }
+    }
+
+    @Test
     fun `catalog deadline aborts checkout without retrying or writing the order`() {
         val calls = AtomicInteger()
         val fake =

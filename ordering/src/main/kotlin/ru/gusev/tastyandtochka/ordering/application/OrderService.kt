@@ -6,7 +6,6 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.reactive.TransactionalEventPublisher
 import org.springframework.transaction.reactive.TransactionalOperator
 import org.springframework.transaction.reactive.executeAndAwait
-import reactor.core.publisher.Mono
 import ru.gusev.tastyandtochka.ordering.api.InvalidOrderException
 import ru.gusev.tastyandtochka.ordering.api.OrderAmountTooLargeException
 import ru.gusev.tastyandtochka.ordering.api.OrderNotFoundException
@@ -31,45 +30,39 @@ class OrderService(
         val productIds = validateItems(command.items)
         val order = buildOrder(command.items, checkProducts(productIds, catalog.findProducts(productIds)))
         return transactions.executeAndAwait {
-            repository
-                .save(order)
-                .then(eventStore.append(OrderHistoryEvent(order.id, null, order.status)))
-                .then(events.publishEvent(OrderCreatedEvent(order.id, order.items.size, order.totalPriceInKopecks)))
-                .awaitSingleOrNull()
+            repository.save(order)
+            eventStore.append(OrderHistoryEvent(order.id, null, order.status))
+            events.publishEvent(OrderCreatedEvent(order.id, order.items.size, order.totalPriceInKopecks)).awaitSingleOrNull()
             order
         }
     }
 
     @Transactional(readOnly = true)
-    fun get(id: UUID): Mono<Order> = repository.findById(id).switchIfEmpty(Mono.error(OrderNotFoundException(id)))
+    suspend fun get(id: UUID): Order = repository.findById(id) ?: throw OrderNotFoundException(id)
 
-    @Transactional
-    fun changeStatus(
+    suspend fun changeStatus(
         id: UUID,
         command: ChangeOrderStatusCommand,
-    ): Mono<Order> =
-        repository
-            .findById(id)
-            .switchIfEmpty(Mono.error(OrderNotFoundException(id)))
-            .flatMap { order ->
-                if (order.status != command.expectedStatus) {
-                    throw OrderStatusConflictException(id)
-                }
-                val previousStatus = order.status
-                order.changeStatus(command.status)
-                repository.updateStatus(order, command.expectedStatus).flatMap { updated ->
-                    if (!updated) {
-                        throw OrderStatusConflictException(id)
-                    }
-                    val event = OrderStatusChangedEvent(order.id, previousStatus, order.status)
-                    eventStore
-                        .append(OrderHistoryEvent(id, previousStatus, order.status))
-                        .then(events.publishEvent(event))
-                        .thenReturn(order)
-                }
+    ): Order =
+        transactions.executeAndAwait {
+            val order = get(id)
+            if (order.status != command.expectedStatus) {
+                throw OrderStatusConflictException(id)
             }
+            val previousStatus = order.status
+            order.changeStatus(command.status)
+            if (!repository.updateStatus(order, command.expectedStatus)) {
+                throw OrderStatusConflictException(id)
+            }
+            eventStore.append(OrderHistoryEvent(id, previousStatus, order.status))
+            events.publishEvent(OrderStatusChangedEvent(id, previousStatus, order.status)).awaitSingleOrNull()
+            order
+        }
 
-    fun history(id: UUID): Mono<List<OrderHistoryEvent>> = get(id).then(eventStore.history(id))
+    suspend fun history(id: UUID): List<OrderHistoryEvent> {
+        get(id)
+        return eventStore.history(id)
+    }
 
     private fun validateItems(items: List<RequestedOrderItem>): Set<UUID> {
         if (items.isEmpty() || items.size > 100) {
