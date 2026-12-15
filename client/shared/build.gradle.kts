@@ -33,6 +33,7 @@ kotlin {
             implementation(libs.serialization.json)
             implementation(libs.coroutines.core)
             implementation(libs.lifecycle.viewmodel)
+            implementation(libs.navigation)
         }
         androidMain.dependencies {
             implementation(libs.ktor.okhttp)

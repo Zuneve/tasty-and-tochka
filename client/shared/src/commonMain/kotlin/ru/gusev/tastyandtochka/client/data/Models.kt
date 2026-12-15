@@ -17,3 +17,32 @@ data class Product(
     val priceInKopecks: Long,
     val available: Boolean,
 )
+
+@Serializable
+data class RequestedItem(
+    val productId: String,
+    val quantity: Int,
+)
+
+@Serializable
+data class CreateOrderRequest(
+    val items: List<RequestedItem>,
+)
+
+@Serializable
+data class OrderItem(
+    val productId: String,
+    val productName: String,
+    val unitPriceInKopecks: Long,
+    val quantity: Int,
+    val totalPriceInKopecks: Long,
+)
+
+@Serializable
+data class Order(
+    val id: String,
+    val status: String,
+    val createdAt: String,
+    val totalPriceInKopecks: Long,
+    val items: List<OrderItem>,
+)

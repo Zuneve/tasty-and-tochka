@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.gusev.tastyandtochka.client.data.ApiException
+import ru.gusev.tastyandtochka.client.data.Cart
+import ru.gusev.tastyandtochka.client.data.CartLine
 import ru.gusev.tastyandtochka.client.data.Category
 import ru.gusev.tastyandtochka.client.data.FailureKind
 import ru.gusev.tastyandtochka.client.data.Product
@@ -30,9 +32,11 @@ data class MenuState(
 
 class MenuViewModel(
     private val api: TastyApi,
+    private val cart: Cart,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(MenuState())
     val state: StateFlow<MenuState> = mutableState.asStateFlow()
+    val cartLines: StateFlow<List<CartLine>> = cart.lines
 
     init {
         load()
@@ -66,4 +70,8 @@ class MenuViewModel(
     fun selectCategory(id: String?) {
         mutableState.update { it.copy(selectedCategoryId = id) }
     }
+
+    fun add(product: Product) = cart.add(product)
+
+    fun decrease(product: Product) = cart.decrease(product.id)
 }

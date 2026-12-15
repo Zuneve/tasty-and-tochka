@@ -7,7 +7,11 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
@@ -40,6 +44,17 @@ class TastyApi(
     suspend fun categories(): List<Category> = get("categories")
 
     suspend fun products(): List<Product> = get("products")
+
+    suspend fun order(id: String): Order = get("orders/$id")
+
+    /** Never retried automatically: after a timeout we cannot know whether the server created the order. */
+    suspend fun createOrder(items: List<RequestedItem>): Order =
+        request {
+            http.post("$baseUrl/orders") {
+                contentType(ContentType.Application.Json)
+                setBody(CreateOrderRequest(items))
+            }
+        }.decode()
 
     private suspend inline fun <reified T> get(path: String): T = request { http.get("$baseUrl/$path") }.decode()
 
