@@ -34,6 +34,8 @@ kotlin {
             implementation(libs.coroutines.core)
             implementation(libs.lifecycle.viewmodel)
             implementation(libs.navigation)
+            implementation(libs.datetime)
+            implementation(libs.settings)
         }
         androidMain.dependencies {
             implementation(libs.ktor.okhttp)

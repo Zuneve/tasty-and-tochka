@@ -44,7 +44,7 @@ import ru.gusev.tastyandtochka.client.ui.orderMessage
 fun CartScreen(
     onBack: () -> Unit,
     onOrderCreated: (String) -> Unit,
-    viewModel: CartViewModel = viewModel { CartViewModel(AppContainer.api, AppContainer.cart) },
+    viewModel: CartViewModel = viewModel { CartViewModel(AppContainer.api, AppContainer.cart, AppContainer.orderIds) },
 ) {
     val state by viewModel.state.collectAsState()
     val lines by viewModel.lines.collectAsState()

@@ -7,6 +7,7 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -46,6 +47,17 @@ class TastyApi(
     suspend fun products(): List<Product> = get("products")
 
     suspend fun order(id: String): Order = get("orders/$id")
+
+    suspend fun history(id: String): List<HistoryEvent> = get("orders/$id/history")
+
+    /** Cancels only a freshly created order; the server rejects it with 409 if the status has already moved on. */
+    suspend fun cancelOrder(id: String): Order =
+        request {
+            http.patch("$baseUrl/orders/$id/status") {
+                contentType(ContentType.Application.Json)
+                setBody(ChangeStatusRequest(status = "CANCELLED", expectedStatus = "CREATED"))
+            }
+        }.decode()
 
     /** Never retried automatically: after a timeout we cannot know whether the server created the order. */
     suspend fun createOrder(items: List<RequestedItem>): Order =

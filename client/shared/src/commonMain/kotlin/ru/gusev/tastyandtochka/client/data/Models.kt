@@ -46,3 +46,17 @@ data class Order(
     val totalPriceInKopecks: Long,
     val items: List<OrderItem>,
 )
+
+@Serializable
+data class HistoryEvent(
+    val eventId: String,
+    val previousStatus: String? = null,
+    val status: String,
+    val occurredAt: String,
+)
+
+@Serializable
+data class ChangeStatusRequest(
+    val status: String,
+    val expectedStatus: String,
+)

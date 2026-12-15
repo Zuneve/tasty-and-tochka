@@ -45,6 +45,7 @@ import ru.gusev.tastyandtochka.client.ui.userMessage
 @Composable
 fun MenuScreen(
     onOpenCart: () -> Unit,
+    onOpenOrders: () -> Unit,
     viewModel: MenuViewModel = viewModel { MenuViewModel(AppContainer.api, AppContainer.cart) },
 ) {
     val state by viewModel.state.collectAsState()
@@ -53,7 +54,10 @@ fun MenuScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Меню") },
-                actions = { TextButton(onClick = viewModel::load, enabled = !state.loading) { Text("Обновить") } },
+                actions = {
+                    TextButton(onClick = onOpenOrders) { Text("Заказы") }
+                    TextButton(onClick = viewModel::load, enabled = !state.loading) { Text("Обновить") }
+                },
             )
         },
         bottomBar = {

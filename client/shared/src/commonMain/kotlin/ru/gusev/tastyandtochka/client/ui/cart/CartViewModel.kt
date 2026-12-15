@@ -14,6 +14,7 @@ import ru.gusev.tastyandtochka.client.data.ApiException
 import ru.gusev.tastyandtochka.client.data.Cart
 import ru.gusev.tastyandtochka.client.data.CartLine
 import ru.gusev.tastyandtochka.client.data.FailureKind
+import ru.gusev.tastyandtochka.client.data.OrderIdStore
 import ru.gusev.tastyandtochka.client.data.RequestedItem
 import ru.gusev.tastyandtochka.client.data.TastyApi
 
@@ -26,6 +27,7 @@ data class CartState(
 class CartViewModel(
     private val api: TastyApi,
     private val cart: Cart,
+    private val orderIds: OrderIdStore,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(CartState())
     val state: StateFlow<CartState> = mutableState.asStateFlow()
@@ -53,6 +55,7 @@ class CartViewModel(
             val result = withContext(NonCancellable) { runCatching { api.createOrder(items) } }
             result
                 .onSuccess { order ->
+                    orderIds.add(order.id)
                     cart.clear()
                     mutableState.update { it.copy(submitting = false, createdOrderId = order.id) }
                 }.onFailure { failure ->

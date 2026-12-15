@@ -1,5 +1,8 @@
 package ru.gusev.tastyandtochka.client.ui
 
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
+import kotlinx.datetime.toLocalDateTime
 import ru.gusev.tastyandtochka.client.data.ApiException
 import ru.gusev.tastyandtochka.client.data.FailureKind
 
@@ -48,3 +51,22 @@ fun ApiException.orderMessage(productNames: Map<String, String>): String {
         else -> "Сервис заказов временно недоступен. Заказ не создан, корзина сохранена."
     }
 }
+
+/** "2026-12-15T18:35:33.6Z" -> "15.12, 21:35" in the user's own time zone. */
+fun formatTime(iso: String): String =
+    runCatching {
+        val time = kotlin.time.Instant.parse(iso).toLocalDateTime(TimeZone.currentSystemDefault())
+        "${time.day.pad()}.${time.month.number.pad()}, ${time.hour.pad()}:${time.minute.pad()}"
+    }.getOrDefault(iso)
+
+private fun Int.pad() = toString().padStart(2, '0')
+
+/** Cancel failure text; a 409 means the kitchen already moved the order on. */
+fun ApiException.cancelMessage(): String =
+    when {
+        code == "ORDER_STATUS_CONFLICT" || code == "INVALID_ORDER_STATUS_TRANSITION" ->
+            "Заказ уже нельзя отменить: его статус изменился. Мы обновили данные."
+        kind == FailureKind.NETWORK -> "Нет связи с сервером. Заказ не отменён, попробуйте ещё раз."
+        kind == FailureKind.TIMEOUT -> "Сервер не подтвердил отмену. Мы обновили данные: проверьте статус заказа."
+        else -> "Не удалось отменить заказ. Попробуйте чуть позже."
+    }
