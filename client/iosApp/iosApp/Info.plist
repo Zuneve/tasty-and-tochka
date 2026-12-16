@@ -9,5 +9,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>BackendBaseUrl</key>
+	<string>$(BACKEND_BASE_URL)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Приложению нужен доступ к серверу заказов в вашей сети.</string>
 </dict>
 </plist>

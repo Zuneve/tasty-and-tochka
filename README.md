@@ -131,9 +131,16 @@ xcrun simctl launch booted ru.gusev.tastyandtochka.client.ios
 ```
 Симулятор ходит на `localhost:8080` без дополнительных шагов.
 
-### Реальное устройство
-Адрес backend задаётся в `client/shared/src/{androidMain,iosMain}/.../data/BaseUrl.*.kt`. Для телефона укажите IP
-компьютера в той же сети; порт в `compose.yaml` сейчас привязан к `127.0.0.1`, его нужно открыть (`0.0.0.0`).
+### Реальное устройство (iPhone)
+1. iPhone и компьютер в одной Wi-Fi сети (без изоляции клиентов).
+2. Открыть backend для сети: в `.env` задать `APP_BIND=0.0.0.0`, затем `docker compose up -d --wait`.
+3. Узнать IP компьютера: `ipconfig getifaddr en0`.
+4. Xcode → target `iosApp` → Signing & Capabilities: выбрать Team (подойдёт личный Apple ID) и задать уникальный Bundle Identifier.
+5. Build Settings → `BACKEND_BASE_URL` = `http://<IP компьютера>:8080/api/v1`.
+6. На iPhone включить Developer Mode (Настройки → Конфиденциальность и безопасность), подключить кабелем, выбрать устройство и нажать Run.
+7. При первом запуске доверять разработчику (Настройки → Основные → VPN и управление устройством) и разрешить доступ к локальной сети.
+
+Android: `adb reverse tcp:8080 tcp:8080` работает и для телефона по USB; по Wi-Fi укажите IP в `BaseUrl.android.kt`.
 Приложение разрешает обычный HTTP только для локальной разработки (Android `usesCleartextTraffic`, iOS `NSAllowsLocalNetworking`);
 для удалённого сервера нужен HTTPS.
 
