@@ -90,3 +90,76 @@ docker exec <контейнер_lab1_postgres> pg_dump -U <пользовате�
   --data-only --table=public.orders --table=public.order_items |
   docker compose exec -T postgres psql -U ordering -d ordering -1 -v ON_ERROR_STOP=1
 ```
+
+## Клиент (лабораторная №4)
+
+Кроссплатформенное приложение для Android и iOS на Kotlin Multiplatform и Compose Multiplatform в папке
+[`client/`](client). Пользовательские сценарии: [USE_CASES.md](USE_CASES.md), скриншоты: [`screens/`](screens).
+Тестовый аккаунт не нужен: в backend нет авторизации.
+
+### Что нужно
+JDK 21, Android Studio (SDK и эмулятор), Xcode с симулятором iOS, Docker. Первая сборка Kotlin/Native скачивает
+компилятор с `download.jetbrains.com`, поэтому нужен доступ к этому хосту (под корпоративным прокси он может быть закрыт).
+
+### 1. Запустить backend
+```bash
+docker compose up --build --wait
+```
+Клиент ходит на `http://localhost:8080/api/v1`.
+
+### 2. Запустить на Android (эмулятор)
+```bash
+cd client
+./gradlew :androidApp:assembleDebug
+adb reverse tcp:8080 tcp:8080          # нужно после каждого запуска эмулятора
+adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
+adb shell am start -n ru.gusev.tastyandtochka.client/ru.gusev.tastyandtochka.client.android.MainActivity
+```
+Или открыть папку `client` в Android Studio и запустить конфигурацию `androidApp`.
+`adb reverse` пробрасывает `localhost:8080` эмулятора на Mac: прямой адрес `10.0.2.2` в некоторых сетях не работает.
+
+### 3. Запустить на iOS (симулятор)
+Открыть `client/iosApp/iosApp.xcodeproj` в Xcode, выбрать iPhone-симулятор и нажать Run. Первая сборка долгая:
+Xcode запускает Gradle для общего кода. Из терминала:
+```bash
+cd client/iosApp
+xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
+  -destination "platform=iOS Simulator,name=iPhone 18 Pro" -derivedDataPath /tmp/ios-dd \
+  CODE_SIGNING_ALLOWED=NO build
+xcrun simctl install booted /tmp/ios-dd/Build/Products/Debug-iphonesimulator/iosApp.app
+xcrun simctl launch booted ru.gusev.tastyandtochka.client.ios
+```
+Симулятор ходит на `localhost:8080` без дополнительных шагов.
+
+### Реальное устройство (iPhone)
+1. iPhone и компьютер в одной Wi-Fi сети (без изоляции клиентов).
+2. Открыть backend для сети: в `.env` задать `APP_BIND=0.0.0.0`, затем `docker compose up -d --wait`.
+3. Узнать IP компьютера: `ipconfig getifaddr en0`.
+4. Xcode → target `iosApp` → Signing & Capabilities: выбрать Team (подойдёт личный Apple ID) и задать уникальный Bundle Identifier.
+5. Build Settings → `BACKEND_BASE_URL` = `http://<IP компьютера>:8080/api/v1`.
+6. На iPhone включить Developer Mode (Настройки → Конфиденциальность и безопасность), подключить кабелем, выбрать устройство и нажать Run.
+7. При первом запуске доверять разработчику (Настройки → Основные → VPN и управление устройством) и разрешить доступ к локальной сети.
+
+Android: `adb reverse tcp:8080 tcp:8080` работает и для телефона по USB; по Wi-Fi укажите IP в `BaseUrl.android.kt`.
+Приложение разрешает обычный HTTP только для локальной разработки (Android `usesCleartextTraffic`, iOS `NSAllowsLocalNetworking`);
+для удалённого сервера нужен HTTPS.
+
+### Как показать ошибки
+```bash
+docker compose stop catalog      # меню и оформление: «Сервер временно недоступен», 503
+docker compose pause ordering    # оформление зависает 15 с и заканчивается таймаутом
+docker compose unpause ordering
+docker compose exec -T postgres psql -U postgres -d catalog \
+  -c "update products set available=false where name='Лимонад'"   # 422 для блюда уже в корзине
+```
+
+### Архитектура клиента
+- `client/shared/commonMain` — вся логика и весь интерфейс: сетевой слой (Ktor), модели, корзина, хранилище номеров
+  заказов, `ViewModel` и экраны Compose. Платформенный код только в `androidMain` и `iosMain`: адрес backend и
+  HTTP-движок (OkHttp на Android, Darwin на iOS).
+- `client/androidApp` и `client/iosApp` — тонкие оболочки, которые запускают общий `App()`.
+- MVVM: экран подписывается на `StateFlow` с одним объектом состояния своей `ViewModel`; `ViewModel` переживает
+  пересоздание `Activity` (поворот экрана), а корзина и номера заказов живут в `AppContainer`.
+- Навигация: `navigation-compose` с типизированными маршрутами: меню → корзина → заказ, меню → заказы → заказ.
+- Сеть: единый `TastyApi`; любой сбой превращается в типизированный `ApiException` (нет связи, таймаут, ошибка сервера,
+  отказ), а тексты для пользователя собирает слой интерфейса. Запросы на изменение данных не повторяются автоматически.
